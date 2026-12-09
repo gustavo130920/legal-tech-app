@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:legal_flow/features/office/domain/office_models.dart';
 import 'package:legal_flow/features/office/ui/agenda_view_model.dart';
+import 'package:legal_flow/features/office/ui/finance_view_model.dart';
 import 'package:legal_flow/features/office/ui/office_view_model.dart';
 import 'package:legal_flow/pages/office/office_widget.dart';
 
 import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
+import '../features/office/finance_view_model_test.dart' show FakeFinanceRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository, maria, joao;
 
 void main() {
@@ -29,7 +31,10 @@ void main() {
     final agenda = AgendaViewModel(repository: FakeAgendaRepository(), currentUserId: () => 'user-1');
     addTearDown(agenda.dispose);
 
-    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda)));
+    final finance = FinanceViewModel(repository: FakeFinanceRepository(), currentUserId: () => 'user-1');
+    addTearDown(finance.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda, financeViewModel: finance)));
     await tester.pump();
     return vm;
   }

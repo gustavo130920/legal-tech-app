@@ -2,11 +2,14 @@ import '/app_state.dart';
 import '/components/test_environment_notice.dart';
 import '/core/errors/user_messages.dart';
 import '/features/office/data/agenda_repository.dart';
+import '/features/office/data/finance_repository.dart';
 import '/features/office/data/office_repository.dart';
 import '/features/office/domain/agenda.dart';
+import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
 import '/features/office/ui/agenda_view_model.dart';
+import '/features/office/ui/finance_view_model.dart';
 import '/features/office/ui/office_view_model.dart';
 import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -20,14 +23,16 @@ import 'agenda_form_dialog.dart';
 import 'agenda_tab.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
+import 'finance_form_dialog.dart';
+import 'finance_tab.dart';
 import 'kanban_board.dart';
 
 const Color _activeColor = Color(0xFF14B8A6);
 const Color _finishedColor = Color(0xFF64748B);
 
-/// Gestão do escritório: processos, Kanban, agenda e clientes.
+/// Gestão do escritório: processos, Kanban, agenda, financeiro e clientes.
 class OfficeWidget extends StatefulWidget {
-  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel});
+  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel});
 
   static String routeName = 'Office';
   static String routePath = '/office';
@@ -35,6 +40,7 @@ class OfficeWidget extends StatefulWidget {
   /// Permite injetar o view model nos testes.
   final OfficeViewModel? viewModel;
   final AgendaViewModel? agendaViewModel;
+  final FinanceViewModel? financeViewModel;
 
   @override
   State<OfficeWidget> createState() => _OfficeWidgetState();
@@ -43,6 +49,7 @@ class OfficeWidget extends StatefulWidget {
 class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderStateMixin {
   late final OfficeViewModel _vm;
   late final AgendaViewModel _agenda;
+  late final FinanceViewModel _finance;
   late final TabController _tabs;
   final _caseSearch = TextEditingController();
   final _clientSearch = TextEditingController();
@@ -50,7 +57,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this)..addListener(() => setState(() {}));
+    _tabs = TabController(length: 5, vsync: this)..addListener(() => setState(() {}));
     _vm = widget.viewModel ??
         OfficeViewModel(
           repository: SupabaseOfficeRepository(Supabase.instance.client),
@@ -62,8 +69,14 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
           repository: SupabaseAgendaRepository(Supabase.instance.client),
           currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
         );
+    _finance = widget.financeViewModel ??
+        FinanceViewModel(
+          repository: SupabaseFinanceRepository(Supabase.instance.client),
+          currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
+        );
     _vm.addListener(_onChanged);
     _agenda.addListener(_onChanged);
+    _finance.addListener(_onChanged);
     _caseSearch.addListener(() => _vm.setCaseQuery(_caseSearch.text));
     _clientSearch.addListener(() => _vm.setClientQuery(_clientSearch.text));
     _load();
@@ -73,8 +86,10 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   void dispose() {
     _vm.removeListener(_onChanged);
     _agenda.removeListener(_onChanged);
+    _finance.removeListener(_onChanged);
     if (widget.viewModel == null) _vm.dispose();
     if (widget.agendaViewModel == null) _agenda.dispose();
+    if (widget.financeViewModel == null) _finance.dispose();
     _tabs.dispose();
     _caseSearch.dispose();
     _clientSearch.dispose();
@@ -95,6 +110,11 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       await _agenda.load();
     } catch (e) {
       _showMessage('Erro ao carregar a agenda. ${friendlyError(e)}', color: Colors.red);
+    }
+    try {
+      await _finance.load();
+    } catch (e) {
+      _showMessage('Erro ao carregar o financeiro. ${friendlyError(e)}', color: Colors.red);
     }
   }
 
@@ -186,13 +206,48 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     }
   }
 
-  Widget _agendaTabLabel() {
+  Future<void> _openFinanceForm(FinanceEntry? entry) async {
+    final filter = _finance.filter;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => FinanceFormDialog(
+        entry: entry,
+        cases: _vm.cases,
+        clients: _vm.clients,
+        today: _finance.today,
+        initialKind: filter.kind ?? FinanceKind.income,
+        initialProcessId: filter.processId,
+        initialClientId: filter.clientId,
+        onSave: (input) => _finance.save(input, id: entry?.id),
+      ),
+    );
+    if (saved == true) _showMessage('Lançamento salvo com sucesso!', color: Colors.green);
+  }
+
+  Future<void> _deleteFinanceEntry(FinanceEntry entry) async {
+    final name = entry.kind.label.toLowerCase();
+    if (!await _confirm('Excluir $name',
+        'Excluir "${entry.description}" (${formatCents(entry.amountCents)})? Essa ação não pode ser desfeita.')) {
+      return;
+    }
+    try {
+      await _finance.delete(entry.id);
+      _showMessage('Lançamento excluído.', color: Colors.green);
+    } catch (e) {
+      _showMessage('Erro ao excluir. ${friendlyError(e)}', color: Colors.red);
+    }
+  }
+
+  /// [scrollable]: no celular as abas rolam e não podem usar Flexible.
+  Widget _agendaTabLabel({required bool scrollable}) {
     final overdue = _agenda.overdueCount;
+    const label = Text('Agenda', overflow: TextOverflow.fade, softWrap: false);
     return Tab(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Flexible(child: Text('Agenda', overflow: TextOverflow.fade, softWrap: false)),
+          if (scrollable) label else const Flexible(child: label),
           if (overdue > 0) ...[
             const SizedBox(width: 6.0),
             Container(
@@ -210,8 +265,17 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     );
   }
 
+  /// Aviso de que os lançamentos do financeiro ficam, só sem a ligação.
+  String _keptEntriesNote(int count, String what) => switch (count) {
+        0 => '',
+        1 => '\n\nO lançamento do financeiro ligado a ele continua, sem $what.',
+        _ => '\n\nOs $count lançamentos do financeiro ligados a ele continuam, sem $what.',
+      };
+
   Future<void> _deleteCase(LegalCase item) async {
-    if (!await _confirm('Excluir processo', 'Excluir "${item.title}"? Essa ação não pode ser desfeita.')) return;
+    final entries = _finance.entries.where((entry) => entry.processId == item.id).length;
+    final keep = _keptEntriesNote(entries, 'o processo');
+    if (!await _confirm('Excluir processo', 'Excluir "${item.title}"? Essa ação não pode ser desfeita.$keep')) return;
     try {
       await _vm.deleteCase(item.id);
       _showMessage('Processo excluído.', color: Colors.green);
@@ -229,7 +293,9 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       );
       return;
     }
-    if (!await _confirm('Excluir cliente', 'Excluir ${client.name}? Essa ação não pode ser desfeita.')) return;
+    final entries = _finance.entries.where((entry) => entry.clientId == client.id).length;
+    final keep = _keptEntriesNote(entries, 'o cliente');
+    if (!await _confirm('Excluir cliente', 'Excluir ${client.name}? Essa ação não pode ser desfeita.$keep')) return;
     try {
       await _vm.deleteClient(client.id);
       _showMessage('Cliente excluído.', color: Colors.green);
@@ -242,7 +308,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
     final tab = _tabs.index;
-    // No celular as abas ficam sem contadores para caberem lado a lado.
+    // No celular as abas ficam sem contadores e rolam de lado se não couberem.
     final narrow = MediaQuery.sizeOf(context).width < 600;
 
     return Scaffold(
@@ -269,31 +335,41 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
         elevation: 0.0,
         bottom: TabBar(
           controller: _tabs,
-          labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 4.0) : null,
+          isScrollable: narrow,
+          tabAlignment: narrow ? TabAlignment.center : null,
+          labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 8.0) : null,
           indicatorColor: theme.primary,
           labelColor: theme.primaryText,
           unselectedLabelColor: theme.secondaryText,
           tabs: [
             Tab(text: narrow ? 'Processos' : 'Processos (${_vm.cases.length})'),
             const Tab(text: 'Kanban'),
-            _agendaTabLabel(),
+            _agendaTabLabel(scrollable: narrow),
+            const Tab(text: 'Financeiro'),
             Tab(text: narrow ? 'Clientes' : 'Clientes (${_vm.clients.length})'),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: theme.primary,
-        onPressed: _vm.isSaving
+        onPressed: _vm.isSaving || _finance.isSaving
             ? null
             : () => switch (tab) {
                   0 => _openCaseForm(),
                   1 => showNewColumnDialog(context, _vm),
                   2 => _openAgendaForm(null),
+                  3 => _openFinanceForm(null),
                   _ => _openClientForm(),
                 },
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: Text(
-          switch (tab) { 0 => 'Novo processo', 1 => 'Nova coluna', 2 => 'Novo item', _ => 'Novo cliente' },
+          switch (tab) {
+            0 => 'Novo processo',
+            1 => 'Nova coluna',
+            2 => 'Novo item',
+            3 => 'Novo lançamento',
+            _ => 'Novo cliente',
+          },
           style: const TextStyle(color: Colors.white),
         ),
       ),
@@ -317,6 +393,13 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
                         onOpen: _openAgendaForm,
                         onDelete: _deleteAgendaItem,
                         onToggle: _toggleAgendaItem,
+                      ),
+                      FinanceTab(
+                        vm: _finance,
+                        cases: _vm.cases,
+                        clients: _vm.clients,
+                        onOpen: _openFinanceForm,
+                        onDelete: _deleteFinanceEntry,
                       ),
                       _buildClientsTab(),
                     ],
