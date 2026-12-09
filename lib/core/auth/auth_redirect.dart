@@ -2,7 +2,7 @@ const String loginPath = '/login';
 const String mainMenuPath = '/mainMenu';
 const String updatePasswordPath = '/updatePassword';
 
-const Set<String> _protectedPaths = {mainMenuPath, '/addTopicModal', '/areaWorkspace'};
+const Set<String> _protectedPaths = {mainMenuPath, '/addTopicModal', '/areaWorkspace', '/office'};
 const Set<String> _guestOnlyPaths = {'/', loginPath, '/register', '/recoverPassword'};
 
 /// Decide para onde a navegação deve ir conforme o estado da sessão.

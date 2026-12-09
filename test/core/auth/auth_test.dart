@@ -11,7 +11,7 @@ void main() {
 
   group('proteção de rotas', () {
     test('sem sessão, rotas restritas vão para o login', () {
-      for (final path in ['/mainMenu', '/areaWorkspace', '/addTopicModal']) {
+      for (final path in ['/mainMenu', '/areaWorkspace', '/addTopicModal', '/office']) {
         expect(redirect(path), '/login', reason: path);
       }
     });
@@ -23,7 +23,7 @@ void main() {
     });
 
     test('com sessão, rotas restritas abrem normalmente', () {
-      for (final path in ['/mainMenu', '/areaWorkspace', '/addTopicModal']) {
+      for (final path in ['/mainMenu', '/areaWorkspace', '/addTopicModal', '/office']) {
         expect(redirect(path, loggedIn: true), isNull, reason: path);
       }
     });

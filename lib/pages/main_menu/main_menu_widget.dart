@@ -524,6 +524,21 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: 16.0),
+                              Expanded(
+                                flex: 1,
+                                child: InkWell(
+                                  onTap: () async => context.pushNamed(OfficeWidget.routeName),
+                                  child: wrapWithModel(
+                                    model: _model.quickActionModel2,
+                                    updateCallback: () => safeSetState(() {}),
+                                    child: QuickActionWidget(
+                                      icon: Icon(Icons.folder_shared_rounded, color: FlutterFlowTheme.of(context).primary, size: 20.0),
+                                      label: 'Processos e Clientes',
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ].divide(const SizedBox(height: 16.0)),
