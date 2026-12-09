@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:legal_flow/features/office/domain/office_models.dart';
+import 'package:legal_flow/features/office/ui/agenda_view_model.dart';
 import 'package:legal_flow/features/office/ui/office_view_model.dart';
 import 'package:legal_flow/pages/office/office_widget.dart';
 
 import '../features/office/kanban_test.dart' show aIniciar, andamento;
+import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository, maria;
 
 void main() {
@@ -28,7 +30,10 @@ void main() {
     );
     addTearDown(vm.dispose);
 
-    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm)));
+    final agenda = AgendaViewModel(repository: FakeAgendaRepository(), currentUserId: () => 'user-1');
+    addTearDown(agenda.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda)));
     await tester.pump();
     await tester.tap(find.text('Kanban'));
     await tester.pumpAndSettle();

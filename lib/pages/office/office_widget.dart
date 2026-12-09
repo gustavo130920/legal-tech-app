@@ -1,9 +1,12 @@
 import '/app_state.dart';
 import '/components/test_environment_notice.dart';
 import '/core/errors/user_messages.dart';
+import '/features/office/data/agenda_repository.dart';
 import '/features/office/data/office_repository.dart';
+import '/features/office/domain/agenda.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
+import '/features/office/ui/agenda_view_model.dart';
 import '/features/office/ui/office_view_model.dart';
 import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -13,6 +16,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../main_menu/main_menu_widget.dart';
+import 'agenda_form_dialog.dart';
+import 'agenda_tab.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
 import 'kanban_board.dart';
@@ -20,15 +25,16 @@ import 'kanban_board.dart';
 const Color _activeColor = Color(0xFF14B8A6);
 const Color _finishedColor = Color(0xFF64748B);
 
-/// Gestão do escritório: processos, Kanban e clientes.
+/// Gestão do escritório: processos, Kanban, agenda e clientes.
 class OfficeWidget extends StatefulWidget {
-  const OfficeWidget({super.key, this.viewModel});
+  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel});
 
   static String routeName = 'Office';
   static String routePath = '/office';
 
   /// Permite injetar o view model nos testes.
   final OfficeViewModel? viewModel;
+  final AgendaViewModel? agendaViewModel;
 
   @override
   State<OfficeWidget> createState() => _OfficeWidgetState();
@@ -36,6 +42,7 @@ class OfficeWidget extends StatefulWidget {
 
 class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderStateMixin {
   late final OfficeViewModel _vm;
+  late final AgendaViewModel _agenda;
   late final TabController _tabs;
   final _caseSearch = TextEditingController();
   final _clientSearch = TextEditingController();
@@ -43,14 +50,20 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this)..addListener(() => setState(() {}));
+    _tabs = TabController(length: 4, vsync: this)..addListener(() => setState(() {}));
     _vm = widget.viewModel ??
         OfficeViewModel(
           repository: SupabaseOfficeRepository(Supabase.instance.client),
           currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
           savedAreas: globalSavedAreas.isNotEmpty ? globalSavedAreas : globalAreaDatabase.keys.toSet(),
         );
+    _agenda = widget.agendaViewModel ??
+        AgendaViewModel(
+          repository: SupabaseAgendaRepository(Supabase.instance.client),
+          currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
+        );
     _vm.addListener(_onChanged);
+    _agenda.addListener(_onChanged);
     _caseSearch.addListener(() => _vm.setCaseQuery(_caseSearch.text));
     _clientSearch.addListener(() => _vm.setClientQuery(_clientSearch.text));
     _load();
@@ -59,7 +72,9 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   void dispose() {
     _vm.removeListener(_onChanged);
+    _agenda.removeListener(_onChanged);
     if (widget.viewModel == null) _vm.dispose();
+    if (widget.agendaViewModel == null) _agenda.dispose();
     _tabs.dispose();
     _caseSearch.dispose();
     _clientSearch.dispose();
@@ -75,6 +90,11 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       await _vm.load();
     } catch (e) {
       _showMessage('Erro ao carregar processos e clientes. ${friendlyError(e)}', color: Colors.red);
+    }
+    try {
+      await _agenda.load();
+    } catch (e) {
+      _showMessage('Erro ao carregar a agenda. ${friendlyError(e)}', color: Colors.red);
     }
   }
 
@@ -131,6 +151,65 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     if (saved == true) _showMessage('Cliente salvo com sucesso!', color: Colors.green);
   }
 
+  Future<void> _openAgendaForm(AgendaItem? item, {DateTime? day}) async {
+    final filter = _agenda.processFilter;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AgendaFormDialog(
+        item: item,
+        cases: _vm.cases,
+        initialDate: day,
+        initialProcessId: filter,
+        onSave: (input) => _agenda.save(input, id: item?.id),
+      ),
+    );
+    if (saved == true) _showMessage('Agenda salva com sucesso!', color: Colors.green);
+  }
+
+  Future<void> _deleteAgendaItem(AgendaItem item) async {
+    final name = item.kind.label.toLowerCase();
+    if (!await _confirm('Excluir $name', 'Excluir "${item.title}"? Essa ação não pode ser desfeita.')) return;
+    try {
+      await _agenda.delete(item.id);
+      _showMessage('Item excluído da agenda.', color: Colors.green);
+    } catch (e) {
+      _showMessage('Erro ao excluir. ${friendlyError(e)}', color: Colors.red);
+    }
+  }
+
+  Future<void> _toggleAgendaItem(AgendaItem item) async {
+    try {
+      await _agenda.toggleDone(item.id);
+    } catch (e) {
+      _showMessage('Erro ao marcar como feito. ${friendlyError(e)}', color: Colors.red);
+    }
+  }
+
+  Widget _agendaTabLabel() {
+    final overdue = _agenda.overdueCount;
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Flexible(child: Text('Agenda', overflow: TextOverflow.fade, softWrap: false)),
+          if (overdue > 0) ...[
+            const SizedBox(width: 6.0),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
+              decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(10.0)),
+              child: Text(
+                '$overdue',
+                semanticsLabel: '$overdue atrasados',
+                style: const TextStyle(color: Colors.white, fontSize: 12.0),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _deleteCase(LegalCase item) async {
     if (!await _confirm('Excluir processo', 'Excluir "${item.title}"? Essa ação não pode ser desfeita.')) return;
     try {
@@ -163,6 +242,8 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
     final tab = _tabs.index;
+    // No celular as abas ficam sem contadores para caberem lado a lado.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
 
     return Scaffold(
       backgroundColor: theme.primaryBackground,
@@ -188,13 +269,15 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
         elevation: 0.0,
         bottom: TabBar(
           controller: _tabs,
+          labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 4.0) : null,
           indicatorColor: theme.primary,
           labelColor: theme.primaryText,
           unselectedLabelColor: theme.secondaryText,
           tabs: [
-            Tab(text: 'Processos (${_vm.cases.length})'),
+            Tab(text: narrow ? 'Processos' : 'Processos (${_vm.cases.length})'),
             const Tab(text: 'Kanban'),
-            Tab(text: 'Clientes (${_vm.clients.length})'),
+            _agendaTabLabel(),
+            Tab(text: narrow ? 'Clientes' : 'Clientes (${_vm.clients.length})'),
           ],
         ),
       ),
@@ -205,11 +288,12 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
             : () => switch (tab) {
                   0 => _openCaseForm(),
                   1 => showNewColumnDialog(context, _vm),
+                  2 => _openAgendaForm(null),
                   _ => _openClientForm(),
                 },
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: Text(
-          switch (tab) { 0 => 'Novo processo', 1 => 'Nova coluna', _ => 'Novo cliente' },
+          switch (tab) { 0 => 'Novo processo', 1 => 'Nova coluna', 2 => 'Novo item', _ => 'Novo cliente' },
           style: const TextStyle(color: Colors.white),
         ),
       ),
@@ -227,6 +311,13 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
                     children: [
                       _buildCasesTab(),
                       KanbanBoard(vm: _vm, filters: _areaChips(), onOpenCase: _openCaseForm),
+                      AgendaTab(
+                        vm: _agenda,
+                        cases: _vm.cases,
+                        onOpen: _openAgendaForm,
+                        onDelete: _deleteAgendaItem,
+                        onToggle: _toggleAgendaItem,
+                      ),
                       _buildClientsTab(),
                     ],
                   ),
