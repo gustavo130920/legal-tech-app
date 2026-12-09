@@ -34,6 +34,7 @@ String friendlyError(Object error) {
 
   if (error is PostgrestException) {
     if (error.code == '23505') return 'Já existe um item com este nome.';
+    if (error.code == '23503') return 'Este item está ligado a outros registros e não pode ser excluído.';
     return error.code == '42501'
         ? 'Sua conta não tem permissão para esta operação.'
         : 'Não foi possível concluir a operação. Tente novamente.';

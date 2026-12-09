@@ -111,6 +111,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => AreaWorkspaceWidget(
             area: params.getParam('area', ParamType.String),
           ),
+        ),
+        FFRoute(
+          name: OfficeWidget.routeName,
+          path: OfficeWidget.routePath,
+          builder: (context, params) => const OfficeWidget(),
         )
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
     );

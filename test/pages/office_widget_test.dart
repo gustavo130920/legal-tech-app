@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:legal_flow/features/office/domain/office_models.dart';
+import 'package:legal_flow/features/office/ui/office_view_model.dart';
+import 'package:legal_flow/pages/office/office_widget.dart';
+
+import '../features/office/office_view_model_test.dart' show FakeOfficeRepository, maria, joao;
+
+void main() {
+  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+
+  Future<OfficeViewModel> pumpOffice(WidgetTester tester, OfficeData data) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final repository = FakeOfficeRepository()..data = data;
+    final vm = OfficeViewModel(
+      repository: repository,
+      currentUserId: () => 'user-1',
+      savedAreas: {'Trabalhista'},
+      today: () => DateTime(2026, 12, 9),
+    );
+    addTearDown(vm.dispose);
+
+    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm)));
+    await tester.pump();
+    return vm;
+  }
+
+  testWidgets('mostra os processos com o tempo em andamento e o honorário esperado', (tester) async {
+    await pumpOffice(
+      tester,
+      OfficeData(clients: const [maria], cases: [
+        LegalCase(
+          id: 1,
+          clientId: 1,
+          area: 'Trabalhista',
+          title: 'Maria x Empresa Alfa',
+          startedOn: DateTime(2025, 10, 9),
+          caseValueCents: 5000000,
+          successFeePercent: 30,
+        ),
+      ]),
+    );
+
+    expect(find.text('Maria x Empresa Alfa'), findsOneWidget);
+    expect(find.text('Em andamento há 1 ano e 2 meses'), findsOneWidget);
+    expect(find.textContaining('Cliente: Maria Souza'), findsOneWidget);
+    expect(find.textContaining('Êxito (30%): R\$ 15.000,00'), findsOneWidget);
+    expect(find.text('Processos (1)'), findsOneWidget);
+  });
+
+  testWidgets('orienta quando ainda não há processos', (tester) async {
+    await pumpOffice(tester, const OfficeData(clients: [], cases: []));
+    expect(find.text('Nenhum processo cadastrado'), findsOneWidget);
+    expect(find.text('Novo processo'), findsOneWidget);
+  });
+
+  testWidgets('a aba de clientes mostra quantos processos cada um tem', (tester) async {
+    await pumpOffice(
+      tester,
+      OfficeData(clients: const [maria, joao], cases: [
+        LegalCase(id: 1, clientId: 1, area: 'Trabalhista', title: 'Caso', startedOn: DateTime(2026, 1, 1)),
+      ]),
+    );
+
+    await tester.tap(find.text('Clientes (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('João Lima'), findsOneWidget);
+    expect(find.textContaining('1 processo'), findsOneWidget);
+    expect(find.textContaining('Nenhum processo'), findsOneWidget);
+    expect(find.text('Novo cliente'), findsOneWidget);
+  });
+
+  testWidgets('o formulário de processo aponta os campos obrigatórios', (tester) async {
+    await pumpOffice(tester, const OfficeData(clients: [], cases: []));
+
+    await tester.tap(find.text('Novo processo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Início *'), '');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dê um nome para reconhecer o processo.'), findsOneWidget);
+    expect(find.text('Use o formato dd/mm/aaaa.'), findsOneWidget);
+  });
+}
