@@ -23,6 +23,7 @@ import 'agenda_form_dialog.dart';
 import 'agenda_tab.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
+import 'dashboard_tab.dart';
 import 'finance_form_dialog.dart';
 import 'finance_tab.dart';
 import 'kanban_board.dart';
@@ -30,7 +31,10 @@ import 'kanban_board.dart';
 const Color _activeColor = Color(0xFF14B8A6);
 const Color _finishedColor = Color(0xFF64748B);
 
-/// Gestão do escritório: processos, Kanban, agenda, financeiro e clientes.
+/// Gestão do escritório: painel, processos, Kanban, agenda, financeiro e clientes.
+///
+/// O Painel é a primeira aba: ao abrir a tela o advogado já vê os atrasados
+/// da agenda, os processos que passaram da média e o dinheiro dos últimos meses.
 class OfficeWidget extends StatefulWidget {
   const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel});
 
@@ -57,7 +61,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this)..addListener(() => setState(() {}));
+    _tabs = TabController(length: 6, vsync: this)..addListener(() => setState(() {}));
     _vm = widget.viewModel ??
         OfficeViewModel(
           repository: SupabaseOfficeRepository(Supabase.instance.client),
@@ -342,6 +346,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
           labelColor: theme.primaryText,
           unselectedLabelColor: theme.secondaryText,
           tabs: [
+            const Tab(text: 'Painel'),
             Tab(text: narrow ? 'Processos' : 'Processos (${_vm.cases.length})'),
             const Tab(text: 'Kanban'),
             _agendaTabLabel(scrollable: narrow),
@@ -350,29 +355,32 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: theme.primary,
-        onPressed: _vm.isSaving || _finance.isSaving
-            ? null
-            : () => switch (tab) {
-                  0 => _openCaseForm(),
-                  1 => showNewColumnDialog(context, _vm),
-                  2 => _openAgendaForm(null),
-                  3 => _openFinanceForm(null),
-                  _ => _openClientForm(),
+      // O Painel só mostra números; os cadastros ficam nas outras abas.
+      floatingActionButton: tab == 0
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: theme.primary,
+              onPressed: _vm.isSaving || _finance.isSaving
+                  ? null
+                  : () => switch (tab) {
+                        1 => _openCaseForm(),
+                        2 => showNewColumnDialog(context, _vm),
+                        3 => _openAgendaForm(null),
+                        4 => _openFinanceForm(null),
+                        _ => _openClientForm(),
+                      },
+              icon: const Icon(Icons.add_rounded, color: Colors.white),
+              label: Text(
+                switch (tab) {
+                  1 => 'Novo processo',
+                  2 => 'Nova coluna',
+                  3 => 'Novo item',
+                  4 => 'Novo lançamento',
+                  _ => 'Novo cliente',
                 },
-        icon: const Icon(Icons.add_rounded, color: Colors.white),
-        label: Text(
-          switch (tab) {
-            0 => 'Novo processo',
-            1 => 'Nova coluna',
-            2 => 'Novo item',
-            3 => 'Novo lançamento',
-            _ => 'Novo cliente',
-          },
-          style: const TextStyle(color: Colors.white),
-        ),
-      ),
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -385,6 +393,14 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
                     // O arraste dos cartões do Kanban não pode virar troca de aba.
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
+                      DashboardTab(
+                        office: _vm,
+                        agenda: _agenda,
+                        finance: _finance,
+                        filters: _areaChips(),
+                        onOpenCase: _openCaseForm,
+                        onOpenAgenda: () => _tabs.animateTo(3),
+                      ),
                       _buildCasesTab(),
                       KanbanBoard(vm: _vm, filters: _areaChips(), onOpenCase: _openCaseForm),
                       AgendaTab(

@@ -12,6 +12,7 @@ import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepositor
 import '../features/office/finance_test.dart' show financeEntry, casoMaria, casoJoao, maria, joao;
 import '../features/office/finance_view_model_test.dart' show FakeFinanceRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository;
+import 'office_test_helpers.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -45,9 +46,7 @@ void main() {
       home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance),
     ));
     await tester.pump();
-    await tester.ensureVisible(find.text('Financeiro'));
-    await tester.tap(find.text('Financeiro'));
-    await tester.pumpAndSettle();
+    await openOfficeTab(tester, 'Financeiro');
     return finance;
   }
 
@@ -201,9 +200,7 @@ void main() {
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Clientes'));
-    await tester.tap(find.text('Clientes'));
-    await tester.pumpAndSettle();
+    await openOfficeTab(tester, 'Clientes');
     expect(find.text('Novo cliente'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

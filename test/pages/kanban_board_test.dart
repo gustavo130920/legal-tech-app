@@ -12,6 +12,7 @@ import '../features/office/kanban_test.dart' show aIniciar, andamento;
 import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
 import '../features/office/finance_view_model_test.dart' show FakeFinanceRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository, maria;
+import 'office_test_helpers.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -40,8 +41,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda, financeViewModel: finance)));
     await tester.pump();
-    await tester.tap(find.text('Kanban'));
-    await tester.pumpAndSettle();
+    await openOfficeTab(tester, 'Kanban');
   }
 
   List<String> writes() => repository.calls.where((call) => !call.startsWith('load')).toList();

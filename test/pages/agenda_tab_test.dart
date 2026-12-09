@@ -12,6 +12,7 @@ import '../features/office/agenda_test.dart' show agendaItem;
 import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
 import '../features/office/finance_view_model_test.dart' show FakeFinanceRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository;
+import 'office_test_helpers.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -45,8 +46,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance)));
     await tester.pump();
-    await tester.tap(find.text('Agenda'));
-    await tester.pumpAndSettle();
+    await openOfficeTab(tester, 'Agenda');
     return agenda;
   }
 

@@ -10,6 +10,7 @@ import 'package:legal_flow/pages/office/office_widget.dart';
 import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
 import '../features/office/finance_view_model_test.dart' show FakeFinanceRepository;
 import '../features/office/office_view_model_test.dart' show FakeOfficeRepository, maria, joao;
+import 'office_test_helpers.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -36,6 +37,8 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda, financeViewModel: finance)));
     await tester.pump();
+    // O Painel abre primeiro; estes testes são da aba Processos.
+    await openOfficeTab(tester, 'Processos');
     return vm;
   }
 
@@ -76,8 +79,7 @@ void main() {
       ]),
     );
 
-    await tester.tap(find.text('Clientes (2)'));
-    await tester.pumpAndSettle();
+    await openOfficeTab(tester, 'Clientes (2)');
 
     expect(find.text('João Lima'), findsOneWidget);
     expect(find.textContaining('1 processo'), findsOneWidget);
