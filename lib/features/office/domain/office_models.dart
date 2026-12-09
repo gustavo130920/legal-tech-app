@@ -51,6 +51,8 @@ class LegalCase {
     this.successFeePercent,
     this.finishedOn,
     this.notes,
+    this.kanbanColumnId,
+    this.kanbanPosition = 0,
   });
 
   final int id;
@@ -74,7 +76,31 @@ class LegalCase {
   final DateTime? finishedOn;
   final String? notes;
 
+  /// Coluna do Kanban; nulo quando o cartão está em "Sem coluna".
+  final int? kanbanColumnId;
+
+  /// Ordem do cartão dentro da coluna (menor fica em cima).
+  final int kanbanPosition;
+
   bool get isFinished => finishedOn != null;
+
+  /// Mesmo processo em outro lugar do Kanban.
+  LegalCase placedAt(int? columnId, int position) => LegalCase(
+        id: id,
+        clientId: clientId,
+        area: area,
+        title: title,
+        startedOn: startedOn,
+        cnjNumber: cnjNumber,
+        opposingParty: opposingParty,
+        court: court,
+        caseValueCents: caseValueCents,
+        successFeePercent: successFeePercent,
+        finishedOn: finishedOn,
+        notes: notes,
+        kanbanColumnId: columnId,
+        kanbanPosition: position,
+      );
 
   /// Dias desde o início até o fim (ou até hoje, se ainda está em andamento).
   int elapsedDays(DateTime today) {
@@ -120,10 +146,22 @@ class LegalCaseInput {
 }
 
 class OfficeData {
-  const OfficeData({required this.clients, required this.cases});
+  const OfficeData({required this.clients, required this.cases, this.columns = const []});
 
   final List<Client> clients;
   final List<LegalCase> cases;
+
+  /// Colunas do Kanban, na ordem em que aparecem.
+  final List<KanbanColumn> columns;
+}
+
+/// Coluna do Kanban criada pelo advogado.
+class KanbanColumn {
+  const KanbanColumn({required this.id, required this.name, required this.position});
+
+  final int id;
+  final String name;
+  final int position;
 }
 
 DateTime dateOnly(DateTime value) => DateTime(value.year, value.month, value.day);

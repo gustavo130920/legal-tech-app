@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '/features/office/data/office_repository.dart';
+import '/features/office/domain/kanban.dart';
 import '/features/office/domain/office_models.dart';
 
 enum CaseStatusFilter { all, active, finished }
@@ -24,6 +25,8 @@ class OfficeViewModel extends ChangeNotifier {
 
   List<Client> _clients = const [];
   List<LegalCase> _cases = const [];
+  List<KanbanColumn> _columns = const [];
+  int _cardMoves = 0;
   String? _areaFilter;
   CaseStatusFilter _statusFilter = CaseStatusFilter.all;
   String _caseQuery = '';
@@ -34,6 +37,7 @@ class OfficeViewModel extends ChangeNotifier {
 
   List<Client> get clients => _clients;
   List<LegalCase> get cases => _cases;
+  List<KanbanColumn> get columns => sortColumns(_columns);
   String? get areaFilter => _areaFilter;
   CaseStatusFilter get statusFilter => _statusFilter;
   String get caseQuery => _caseQuery;
@@ -123,6 +127,7 @@ class OfficeViewModel extends ChangeNotifier {
       if (_disposed || _currentUserId() != userId) return false;
       _clients = data.clients;
       _cases = data.cases;
+      _columns = data.columns;
       return true;
     } finally {
       _isLoading = false;
@@ -146,6 +151,116 @@ class OfficeViewModel extends ChangeNotifier {
       : _repository.updateCase(id: id, input: input));
 
   Future<void> deleteCase(int id) => _write((_) => _repository.deleteCase(id));
+
+  // ---------------------------------------------------------------- Kanban
+
+  /// Quadro com o filtro de área aplicado. "Sem coluna" vem primeiro.
+  List<KanbanLane> get kanbanLanes {
+    final filter = _areaFilter;
+    final cases = filter == null ? _cases : _cases.where((item) => item.area == filter).toList();
+    return buildLanes(_columns, cases);
+  }
+
+  /// Quantos processos estão na coluna, com ou sem filtro.
+  int cardCountOf(int columnId) => buildLanes(_columns, _cases)
+      .firstWhere((lane) => lane.columnId == columnId, orElse: () => const KanbanLane(column: null, cases: []))
+      .cases
+      .length;
+
+  String? validateColumn(String name, {int? exceptId}) => validateColumnName(name, _columns, exceptId: exceptId);
+
+  /// Cria as colunas sugeridas. Só funciona para quem ainda não tem colunas.
+  Future<bool> createSuggestedColumns() async {
+    if (_columns.isNotEmpty) return false;
+    await _write((userId) =>
+        _repository.createColumns(userId: userId, names: suggestedKanbanColumns, firstPosition: 0));
+    return true;
+  }
+
+  /// Cria uma coluna no fim do quadro. Retorna o erro do nome, se houver.
+  Future<String?> addColumn(String name) async {
+    final error = validateColumn(name);
+    if (error != null) return error;
+    final next = _columns.isEmpty ? 0 : _columns.map((column) => column.position).reduce((a, b) => a > b ? a : b) + 1;
+    await _write((userId) => _repository.createColumns(userId: userId, names: [name.trim()], firstPosition: next));
+    return null;
+  }
+
+  Future<String?> renameColumn(int id, String name) async {
+    final error = validateColumn(name, exceptId: id);
+    if (error != null) return error;
+    await _write((_) => _repository.renameColumn(id: id, name: name.trim()));
+    return null;
+  }
+
+  /// Leva a coluna para a posição [newIndex] (0 = primeira).
+  Future<void> moveColumn(int id, int newIndex) async {
+    final changes = planColumnMove(_columns, columnId: id, newIndex: newIndex);
+    if (changes.isEmpty) return;
+    await _write((_) => _repository.saveColumnPlacements(changes));
+  }
+
+  /// Exclui a coluna. Os cartões dela vão antes para [moveCardsTo]
+  /// (nulo = "Sem coluna").
+  Future<void> deleteColumn(int id, {int? moveCardsTo}) async {
+    final target = moveCardsTo == id ? null : moveCardsTo;
+    final changes = planColumnEvacuation(buildLanes(_columns, _cases), fromColumnId: id, toColumnId: target);
+    await _write((_) async {
+      if (changes.isNotEmpty) await _repository.saveCardPlacements(changes);
+      await _repository.deleteColumn(id);
+    });
+  }
+
+  /// Põe o processo na coluna [toColumnId], antes de [beforeCaseId] (ou no fim).
+  Future<void> moveCard(int caseId, {required int? toColumnId, int? beforeCaseId}) => _placeCards(planCardMove(
+        buildLanes(_columns, _cases),
+        caseId: caseId,
+        toColumnId: toColumnId,
+        beforeCaseId: beforeCaseId,
+      ));
+
+  /// Sobe (-1) ou desce (+1) o processo uma posição dentro da coluna. Com
+  /// filtro de área, pula os cartões escondidos.
+  Future<void> stepCard(int caseId, int step) {
+    final visible = kanbanLanes.where((lane) => lane.cases.any((item) => item.id == caseId)).firstOrNull;
+    if (visible == null) return Future.value();
+    final index = visible.cases.indexWhere((item) => item.id == caseId);
+    final neighbor = index + step;
+    if (neighbor < 0 || neighbor >= visible.cases.length) return Future.value();
+    if (step < 0) {
+      return moveCard(caseId, toColumnId: visible.columnId, beforeCaseId: visible.cases[neighbor].id);
+    }
+    // Descer = ficar antes do cartão que vem depois do vizinho de baixo.
+    final full = buildLanes(_columns, _cases).firstWhere((lane) => lane.columnId == visible.columnId).cases;
+    final after = full.indexWhere((item) => item.id == visible.cases[neighbor].id) + 1;
+    return moveCard(caseId,
+        toColumnId: visible.columnId, beforeCaseId: after < full.length ? full[after].id : null);
+  }
+
+  /// Mostra a mudança na hora e grava em seguida. Se der erro, recarrega do
+  /// banco para a tela voltar ao que está salvo.
+  Future<void> _placeCards(List<CardPlacement> changes) async {
+    if (changes.isEmpty) return;
+    final userId = _currentUserId();
+    if (userId == null) throw StateError('Sessão encerrada.');
+
+    final byId = {for (final change in changes) change.caseId: change};
+    _cases = [
+      for (final item in _cases)
+        if (byId[item.id] case final change?) item.placedAt(change.columnId, change.position) else item,
+    ];
+    final move = ++_cardMoves;
+    _notify();
+
+    try {
+      await _repository.saveCardPlacements(changes);
+    } catch (_) {
+      await load();
+      rethrow;
+    }
+    // Só recarrega depois do último movimento, para a tela não pular.
+    if (move == _cardMoves) await load();
+  }
 
   Future<void> _write(Future<void> Function(String userId) action) async {
     final userId = _currentUserId();

@@ -15,11 +15,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main_menu/main_menu_widget.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
+import 'kanban_board.dart';
 
 const Color _activeColor = Color(0xFF14B8A6);
 const Color _finishedColor = Color(0xFF64748B);
 
-/// Gestão do escritório: processos e clientes.
+/// Gestão do escritório: processos, Kanban e clientes.
 class OfficeWidget extends StatefulWidget {
   const OfficeWidget({super.key, this.viewModel});
 
@@ -42,7 +43,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this)..addListener(() => setState(() {}));
+    _tabs = TabController(length: 3, vsync: this)..addListener(() => setState(() {}));
     _vm = widget.viewModel ??
         OfficeViewModel(
           repository: SupabaseOfficeRepository(Supabase.instance.client),
@@ -161,7 +162,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
-    final onCases = _tabs.index == 0;
+    final tab = _tabs.index;
 
     return Scaffold(
       backgroundColor: theme.primaryBackground,
@@ -192,15 +193,25 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
           unselectedLabelColor: theme.secondaryText,
           tabs: [
             Tab(text: 'Processos (${_vm.cases.length})'),
+            const Tab(text: 'Kanban'),
             Tab(text: 'Clientes (${_vm.clients.length})'),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: theme.primary,
-        onPressed: _vm.isSaving ? null : () => onCases ? _openCaseForm() : _openClientForm(),
+        onPressed: _vm.isSaving
+            ? null
+            : () => switch (tab) {
+                  0 => _openCaseForm(),
+                  1 => showNewColumnDialog(context, _vm),
+                  _ => _openClientForm(),
+                },
         icon: const Icon(Icons.add_rounded, color: Colors.white),
-        label: Text(onCases ? 'Novo processo' : 'Novo cliente', style: const TextStyle(color: Colors.white)),
+        label: Text(
+          switch (tab) { 0 => 'Novo processo', 1 => 'Nova coluna', _ => 'Novo cliente' },
+          style: const TextStyle(color: Colors.white),
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,7 +220,16 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
           Expanded(
             child: _vm.isLoading && _vm.cases.isEmpty && _vm.clients.isEmpty
                 ? const Center(child: CircularProgressIndicator())
-                : TabBarView(controller: _tabs, children: [_buildCasesTab(), _buildClientsTab()]),
+                : TabBarView(
+                    controller: _tabs,
+                    // O arraste dos cartões do Kanban não pode virar troca de aba.
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      _buildCasesTab(),
+                      KanbanBoard(vm: _vm, filters: _areaChips(), onOpenCase: _openCaseForm),
+                      _buildClientsTab(),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -257,6 +277,15 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     );
   }
 
+  Widget _areaChips() => Wrap(
+        spacing: 8.0,
+        runSpacing: 8.0,
+        children: [
+          _chip('Todas as áreas', _vm.areaFilter == null, () => _vm.setAreaFilter(null)),
+          for (final area in _vm.availableAreas) _chip(area, _vm.areaFilter == area, () => _vm.setAreaFilter(area)),
+        ],
+      );
+
   Widget _empty(String title, String message) {
     final theme = FlutterFlowTheme.of(context);
     return Padding(
@@ -280,15 +309,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       children: [
         _searchField(_caseSearch, 'Buscar por nome, número, cliente ou parte contrária'),
         const SizedBox(height: 12.0),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: [
-            _chip('Todas as áreas', _vm.areaFilter == null, () => _vm.setAreaFilter(null)),
-            for (final area in _vm.availableAreas)
-              _chip(area, _vm.areaFilter == area, () => _vm.setAreaFilter(area)),
-          ],
-        ),
+        _areaChips(),
         const SizedBox(height: 8.0),
         Wrap(
           spacing: 8.0,

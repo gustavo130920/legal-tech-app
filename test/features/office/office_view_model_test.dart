@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legal_flow/features/office/data/office_repository.dart';
+import 'package:legal_flow/features/office/domain/kanban.dart';
 import 'package:legal_flow/features/office/domain/office_models.dart';
 import 'package:legal_flow/features/office/ui/office_view_model.dart';
 
@@ -61,6 +62,36 @@ class FakeOfficeRepository implements OfficeRepository {
   Future<void> deleteCase(int id) async {
     _maybeFail();
     calls.add('deleteCase:$id');
+  }
+
+  @override
+  Future<void> createColumns({required String userId, required List<String> names, required int firstPosition}) async {
+    _maybeFail();
+    calls.add('createColumns:$userId:${names.join('|')}@$firstPosition');
+  }
+
+  @override
+  Future<void> renameColumn({required int id, required String name}) async {
+    _maybeFail();
+    calls.add('renameColumn:$id:$name');
+  }
+
+  @override
+  Future<void> saveColumnPlacements(List<ColumnPlacement> placements) async {
+    _maybeFail();
+    calls.add('saveColumns:${placements.map((p) => '${p.columnId}#${p.position}').join(',')}');
+  }
+
+  @override
+  Future<void> deleteColumn(int id) async {
+    _maybeFail();
+    calls.add('deleteColumn:$id');
+  }
+
+  @override
+  Future<void> saveCardPlacements(List<CardPlacement> placements) async {
+    _maybeFail();
+    calls.add('saveCards:${placements.map((p) => '${p.caseId}>${p.columnId}#${p.position}').join(',')}');
   }
 }
 
@@ -246,7 +277,11 @@ void main() {
         'started_on': '2025-02-10',
         'finished_on': '2026-02-10',
         'notes': null,
+        'kanban_column_id': 7,
+        'kanban_position': 2,
       });
+      expect(item.kanbanColumnId, 7);
+      expect(item.kanbanPosition, 2);
       expect(item.caseValueCents, 1500050);
       expect(item.successFeePercent, 30.0);
       expect(item.startedOn, DateTime(2025, 2, 10));
