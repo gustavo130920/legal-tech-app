@@ -1,5 +1,4 @@
 import '/app_state.dart';
-import '/components/test_environment_notice.dart';
 import '/core/errors/user_messages.dart';
 import '/features/office/data/agenda_repository.dart';
 import '/features/office/data/finance_repository.dart';
@@ -384,7 +383,6 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const TestEnvironmentNotice(),
           Expanded(
             child: _vm.isLoading && _vm.cases.isEmpty && _vm.clients.isEmpty
                 ? const Center(child: CircularProgressIndicator())
