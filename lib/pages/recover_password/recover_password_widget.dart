@@ -280,7 +280,7 @@ class _RecoverPasswordWidgetState extends State<RecoverPasswordWidget> {
                                       child: ButtonWidget(
                                         icon: Icon(
                                           Icons.send_rounded,
-                                          color: FlutterFlowTheme.of(context).primaryText,
+                                          color: FlutterFlowTheme.of(context).onPrimary,
                                           size: 20.0,
                                         ),
                                         iconPresent: true,

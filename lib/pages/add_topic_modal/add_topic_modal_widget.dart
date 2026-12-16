@@ -1,5 +1,8 @@
 import '/core/errors/user_messages.dart';
 import '/features/drafting/domain/document_composer.dart';
+import '/features/library/data/areas_repository.dart';
+import '/features/library/domain/legal_areas.dart';
+import '/features/library/ui/areas_view_model.dart';
 import '/components/button/button_widget.dart';
 import '/components/form_label/form_label_widget.dart';
 import '/components/placeholder_chip/placeholder_chip_widget.dart';
@@ -40,6 +43,8 @@ class _AddTopicModalWidgetState extends State<AddTopicModalWidget> {
 
   bool _isSaving = false;
 
+  List<String> get _availableAreas => globalSavedAreas.isNotEmpty ? globalSavedAreas.toList() : builtInAreas;
+
   @override
   void initState() {
     super.initState();
@@ -48,9 +53,7 @@ class _AddTopicModalWidgetState extends State<AddTopicModalWidget> {
     _titleController = TextEditingController();
     _contentController = TextEditingController();
 
-    final availableAreas = globalSavedAreas.isNotEmpty
-        ? globalSavedAreas.toList()
-        : ['Trabalhista', 'Civil', 'Penal', 'Previdenciário', 'Tributário', 'Empresarial', 'Contratos'];
+    final availableAreas = _availableAreas;
 
     _selectedArea = availableAreas.contains(globalCurrentArea) ? globalCurrentArea : availableAreas.first;
     _areaController = FormFieldController<String>(_selectedArea);
@@ -65,6 +68,31 @@ class _AddTopicModalWidgetState extends State<AddTopicModalWidget> {
     
     _pecaController = FormFieldController<String>(_selectedPeca);
 
+    if (globalSavedAreas.isEmpty) {
+      _restoreAreas();
+    } else {
+      _loadPecasForArea(_selectedArea!);
+    }
+  }
+
+  /// Página recarregada: busca as áreas do advogado antes de listar as peças.
+  Future<void> _restoreAreas() async {
+    final client = Supabase.instance.client;
+    try {
+      await restoreSavedAreas(
+        repository: SupabaseAreasRepository(client),
+        currentUserId: () => client.auth.currentUser?.id,
+      );
+    } catch (e) {
+      debugPrint('Falha ao carregar as áreas: $e');
+    }
+    if (!mounted) return;
+    safeSetState(() {
+      if (!_availableAreas.contains(_selectedArea)) {
+        _selectedArea = _availableAreas.first;
+        _areaController?.value = _selectedArea;
+      }
+    });
     _loadPecasForArea(_selectedArea!);
   }
 
@@ -220,9 +248,7 @@ class _AddTopicModalWidgetState extends State<AddTopicModalWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final availableAreas = globalSavedAreas.isNotEmpty
-        ? globalSavedAreas.toList()
-        : ['Trabalhista', 'Civil', 'Penal', 'Previdenciário', 'Tributário', 'Empresarial', 'Contratos'];
+    final availableAreas = _availableAreas;
 
     final pecasForArea = (globalAreaDatabase[_selectedArea!]['pecas'] as List).cast<String>();
 
@@ -483,7 +509,7 @@ class _AddTopicModalWidgetState extends State<AddTopicModalWidget> {
                               child: wrapWithModel(
                                 model: _model.buttonModel2, updateCallback: () => safeSetState(() {}),
                                 child: ButtonWidget(
-                                  icon: Icon(Icons.save_rounded, color: FlutterFlowTheme.of(context).primaryText, size: 24.0),
+                                  icon: Icon(Icons.save_rounded, color: FlutterFlowTheme.of(context).onPrimary, size: 24.0),
                                   iconPresent: true, iconEndPresent: false, content: _isSaving ? 'Salvando...' : 'Salvar Tópico',
                                   variant: 'primary', size: 'small', fullWidth: false, loading: _isSaving, disabled: _isSaving,
                                 ),

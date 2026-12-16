@@ -180,7 +180,7 @@ void main() {
     expect(writes(), ['delete:2']);
   });
 
-  testWidgets('funciona no celular (375x812), com as cinco abas', (tester) async {
+  testWidgets('funciona no celular (375x812), com o menu lateral', (tester) async {
     await openFinance(tester, entries, size: const Size(375, 812));
     expect(tester.takeException(), isNull);
     expect(find.text('Dezembro de 2026'), findsOneWidget);

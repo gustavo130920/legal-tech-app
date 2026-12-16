@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import '/core/theme/app_theme.dart';
+import '/core/theme/theme_controller.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import 'flutter_flow/flutter_flow_util.dart';
 
@@ -20,6 +22,7 @@ void main() async {
   );
 
   await FlutterFlowTheme.initialize();
+  ThemeController.instance.restore();
 
   runApp(MyApp());
 }
@@ -42,8 +45,6 @@ class MyAppScrollBehavior extends MaterialScrollBehavior {
 }
 
 class _MyAppState extends State<MyApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-
   late AppStateNotifier _appStateNotifier;
   late GoRouter _router;
   late StreamSubscription<AuthState> _authSubscription;
@@ -81,40 +82,26 @@ class _MyAppState extends State<MyApp> {
     super.dispose();
   }
 
-  void setThemeMode(ThemeMode mode) => safeSetState(() {
-        _themeMode = mode;
-        FlutterFlowTheme.saveThemeMode(mode);
-      });
-
   @override
   Widget build(BuildContext context) {
-    const darkBackgroundColor = Color(0xFF14181B);
-
-    return MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      title: 'LegalTech',
-      color: darkBackgroundColor, 
-      scrollBehavior: MyAppScrollBehavior(),
-      localizationsDelegates: [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('en', '')],
-      theme: ThemeData(
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: darkBackgroundColor,
-        canvasColor: darkBackgroundColor,
-        useMaterial3: false,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance,
+      builder: (context, themeMode, _) => MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        title: 'LegalTech',
+        color: const Color(0xFF14181B),
+        scrollBehavior: MyAppScrollBehavior(),
+        localizationsDelegates: [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('en', '')],
+        theme: buildAppTheme(Brightness.light),
+        darkTheme: buildAppTheme(Brightness.dark),
+        themeMode: themeMode,
+        routerConfig: _router,
       ),
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: darkBackgroundColor,
-        canvasColor: darkBackgroundColor,
-        useMaterial3: false,
-      ),
-      themeMode: _themeMode,
-      routerConfig: _router,
     );
   }
 }

@@ -1,10 +1,14 @@
+import '/components/theme_toggle_button.dart';
+import '/core/theme/status_colors.dart';
 import '/components/quick_action_card_widget.dart';
 import '/core/errors/user_messages.dart';
 import '/core/legal/cnj_number.dart';
 import '/features/drafting/domain/document_composer.dart';
 import '/features/drafting/ui/workspace_view_model.dart';
+import '/features/library/data/areas_repository.dart';
 import '/features/library/data/library_repository.dart';
 import '/features/library/domain/library_models.dart';
+import '/features/library/ui/areas_view_model.dart';
 import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -21,7 +25,6 @@ export 'area_workspace_model.dart';
 
 import '../../app_state.dart';
 
-const Color _pendingColor = Color(0xFFF59E0B);
 const double _twoColumnWidth = 1000.0;
 
 class AreaWorkspaceWidget extends StatefulWidget {
@@ -64,14 +67,39 @@ class _AreaWorkspaceWidgetState extends State<AreaWorkspaceWidget> {
       globalCurrentArea = area;
     }
 
-    if (!globalAreaDatabase.containsKey(globalCurrentArea)) {
+    if (area != null && !globalAreaDatabase.containsKey(area)) {
+      _openCustomArea(area);
+    } else if (globalAreaDatabase.containsKey(globalCurrentArea)) {
+      _openWorkspace();
+    } else {
       // Sem área definida não há como saber o que abrir: nunca assumir uma.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.goNamed(MainMenuWidget.routeName);
-      });
-      return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _backToMenu());
     }
+  }
 
+  void _backToMenu() {
+    if (mounted) context.goNamed(MainMenuWidget.routeName);
+  }
+
+  /// Página recarregada em uma área criada pelo advogado: confere se ela é
+  /// mesmo dele antes de abrir.
+  Future<void> _openCustomArea(String area) async {
+    final client = Supabase.instance.client;
+    try {
+      await restoreSavedAreas(
+        repository: SupabaseAreasRepository(client),
+        currentUserId: () => client.auth.currentUser?.id,
+      );
+    } catch (e) {
+      _showError('Erro ao carregar suas áreas', e);
+    }
+    if (!mounted) return;
+    if (!globalAreaDatabase.containsKey(area)) return _backToMenu();
+    globalCurrentArea = area;
+    safeSetState(_openWorkspace);
+  }
+
+  void _openWorkspace() {
     _viewModel = WorkspaceViewModel(
       repository: SupabaseLibraryRepository(Supabase.instance.client),
       area: globalCurrentArea,
@@ -773,7 +801,7 @@ class _AreaWorkspaceWidgetState extends State<AreaWorkspaceWidget> {
     final (String message, Color color) = switch (check.status) {
       CnjStatus.empty => ('', Colors.transparent),
       CnjStatus.incomplete => ('Número incompleto', theme.secondaryText),
-      CnjStatus.invalid => ('Fora do padrão CNJ. Confira se houve erro de digitação.', _pendingColor),
+      CnjStatus.invalid => ('Fora do padrão CNJ. Confira se houve erro de digitação.', StatusColors.of(context).warning),
       CnjStatus.valid => (check.description ?? 'Número válido', theme.success),
     };
     if (message.isEmpty) return const SizedBox.shrink();
@@ -1149,15 +1177,15 @@ class _AreaWorkspaceWidgetState extends State<AreaWorkspaceWidget> {
       margin: const EdgeInsets.only(bottom: 16.0),
       padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
-        color: _pendingColor.withValues(alpha: 0.12),
+        color: StatusColors.of(context).warning.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8.0),
-        border: Border.all(color: _pendingColor.withValues(alpha: 0.5)),
+        border: Border.all(color: StatusColors.of(context).warning.withValues(alpha: 0.5)),
       ),
       child: Text(
         '${pending.length == 1 ? 'Falta 1 campo' : 'Faltam ${pending.length} campos'}: ${pending.join(', ')}',
         style: FlutterFlowTheme.of(context).bodySmall.override(
               font: GoogleFonts.inter(fontWeight: FontWeight.w600),
-              color: _pendingColor,
+              color: StatusColors.of(context).warning,
             ),
       ),
     );
@@ -1370,6 +1398,7 @@ class _AreaWorkspaceWidgetState extends State<AreaWorkspaceWidget> {
           ),
           centerTitle: false,
           elevation: 0.0,
+          actions: const [ThemeToggleButton(), SizedBox(width: 8.0)],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(1.0),
             child: Container(color: theme.alternate, height: 1.0),

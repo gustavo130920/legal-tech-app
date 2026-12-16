@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '/core/text/search_text.dart';
 import '/features/office/data/office_repository.dart';
+import '/features/office/domain/client_search.dart';
 import '/features/office/domain/kanban.dart';
 import '/features/office/domain/office_models.dart';
 
@@ -20,7 +22,7 @@ class OfficeViewModel extends ChangeNotifier {
 
   final OfficeRepository _repository;
   final String? Function() _currentUserId;
-  final Set<String> _savedAreas;
+  Set<String> _savedAreas;
   final DateTime Function() _today;
 
   List<Client> _clients = const [];
@@ -63,7 +65,7 @@ class OfficeViewModel extends ChangeNotifier {
   int caseCountOf(int clientId) => _cases.where((item) => item.clientId == clientId).length;
 
   List<LegalCase> get visibleCases {
-    final query = _normalize(_caseQuery);
+    final query = normalizeForSearch(_caseQuery);
     return _cases.where((item) {
       if (_areaFilter != null && item.area != _areaFilter) return false;
       if (_statusFilter == CaseStatusFilter.active && item.isFinished) return false;
@@ -75,21 +77,17 @@ class OfficeViewModel extends ChangeNotifier {
         item.opposingParty ?? '',
         item.court ?? '',
         clientById(item.clientId)?.name ?? '',
-      ].map(_normalize).join(' ');
+      ].map(normalizeForSearch).join(' ');
       return haystack.contains(query) ||
-          (_digits(query).isNotEmpty && _digits(item.cnjNumber ?? '').contains(_digits(query)));
+          (onlyDigits(query).isNotEmpty && onlyDigits(item.cnjNumber ?? '').contains(onlyDigits(query)));
     }).toList();
   }
 
-  List<Client> get visibleClients {
-    final query = _normalize(_clientQuery);
-    if (query.isEmpty) return _clients;
-    return _clients
-        .where((client) =>
-            _normalize(client.name).contains(query) ||
-            _normalize(client.email ?? '').contains(query) ||
-            (_digits(query).isNotEmpty && _digits(client.document ?? '').contains(_digits(query))))
-        .toList();
+  List<Client> get visibleClients => searchClients(_clients, _clientQuery);
+
+  void setSavedAreas(Set<String> areas) {
+    _savedAreas = areas;
+    _notify();
   }
 
   void setAreaFilter(String? area) {
@@ -286,18 +284,4 @@ class OfficeViewModel extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
-}
-
-String _digits(String value) => value.replaceAll(RegExp(r'\D'), '');
-
-String _normalize(String value) {
-  const from = 'áàâãäéèêëíìîïóòôõöúùûüç';
-  const to = 'aaaaaeeeeiiiiooooouuuuc';
-  final lower = value.toLowerCase().trim();
-  final buffer = StringBuffer();
-  for (final char in lower.split('')) {
-    final index = from.indexOf(char);
-    buffer.write(index >= 0 ? to[index] : char);
-  }
-  return buffer.toString();
 }

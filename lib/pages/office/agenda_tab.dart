@@ -1,3 +1,4 @@
+import '/core/theme/status_colors.dart';
 import '/features/office/domain/agenda.dart';
 import '/features/office/domain/office_models.dart';
 import '/features/office/ui/agenda_view_model.dart';
@@ -5,26 +6,7 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'agenda_form_dialog.dart';
-
-const Color _overdueColor = Color(0xFFEF4444);
-const Color _todayColor = Color(0xFFF97316);
-const Color _soonColor = Color(0xFF14B8A6);
-const Color _doneColor = Color(0xFF64748B);
-
-Color? _statusColor(DueStatus status) => switch (status) {
-      DueStatus.overdue => _overdueColor,
-      DueStatus.today => _todayColor,
-      DueStatus.soon => _soonColor,
-      DueStatus.done => _doneColor,
-      _ => null,
-    };
-
-IconData _kindIcon(AgendaKind kind) => switch (kind) {
-      AgendaKind.deadline => Icons.gavel_rounded,
-      AgendaKind.appointment => Icons.event_rounded,
-      AgendaKind.task => Icons.task_alt_rounded,
-    };
+import 'agenda_style.dart';
 
 /// Aba Agenda: prazos, compromissos e tarefas em lista ou calendário.
 class AgendaTab extends StatelessWidget {
@@ -142,9 +124,9 @@ class AgendaTab extends StatelessWidget {
       spacing: 8.0,
       runSpacing: 8.0,
       children: [
-        pill('Atrasados', vm.overdueCount, _overdueColor),
-        pill('Hoje', vm.todayCount, _todayColor),
-        pill('Próximos $soonDays dias', vm.soonCount, _soonColor),
+        pill('Atrasados', vm.overdueCount, StatusColors.of(context).overdue),
+        pill('Hoje', vm.todayCount, StatusColors.of(context).today),
+        pill('Próximos $soonDays dias', vm.soonCount, StatusColors.of(context).soon),
       ],
     );
   }
@@ -184,7 +166,7 @@ class AgendaTab extends StatelessWidget {
             '${section.title} (${section.items.length})',
             style: theme.titleSmall.override(
               font: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
-              color: _statusColor(section.status) ?? theme.primaryText,
+              color: dueColor(context, section.status) ?? theme.primaryText,
             ),
           ),
         ),
@@ -196,7 +178,7 @@ class AgendaTab extends StatelessWidget {
   Widget _itemCard(BuildContext context, AgendaItem item, {required bool showDate}) {
     final theme = FlutterFlowTheme.of(context);
     final status = dueStatusOf(item, vm.today);
-    final color = _statusColor(status) ?? theme.secondaryText;
+    final color = dueColor(context, status) ?? theme.secondaryText;
     final caseTitle = _caseTitle(item.processId);
     final due = item.dueOn;
     // No calendário os avisos já aparecem uma vez, no título do dia.
@@ -213,7 +195,7 @@ class AgendaTab extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8.0),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12.0),
-        side: BorderSide(color: status == DueStatus.overdue ? _overdueColor : theme.alternate),
+        side: BorderSide(color: status == DueStatus.overdue ? StatusColors.of(context).overdue : theme.alternate),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12.0),
@@ -247,7 +229,7 @@ class AgendaTab extends StatelessWidget {
                         spacing: 8.0,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(_kindIcon(item.kind), size: 14.0, color: theme.secondaryText),
+                          Icon(agendaKindIcon(item.kind), size: 14.0, color: theme.secondaryText),
                           Text(when, style: TextStyle(color: theme.secondaryText, fontSize: 13.0)),
                           if (!item.done && due != null)
                             Text(
@@ -265,7 +247,7 @@ class AgendaTab extends StatelessWidget {
                       for (final warning in warnings)
                         Padding(
                           padding: const EdgeInsets.only(top: 2.0),
-                          child: Text(warning, style: const TextStyle(color: agendaWarningColor, fontSize: 12.0)),
+                          child: Text(warning, style: TextStyle(color: StatusColors.of(context).warning, fontSize: 12.0)),
                         ),
                     ],
                   ),
@@ -339,7 +321,7 @@ class AgendaTab extends StatelessWidget {
       for (final warning in warnings)
         Padding(
           padding: const EdgeInsets.only(top: 4.0),
-          child: Text(warning, style: const TextStyle(color: agendaWarningColor)),
+          child: Text(warning, style: TextStyle(color: StatusColors.of(context).warning)),
         ),
       const SizedBox(height: 8.0),
       if (dayItems.isEmpty)
@@ -367,7 +349,7 @@ class AgendaTab extends StatelessWidget {
     final isToday = day == vm.today;
     final count = vm.itemsOn(day).length;
     final status = vm.statusOn(day);
-    final markColor = status == null ? null : (_statusColor(status) ?? theme.secondaryText);
+    final markColor = status == null ? null : (dueColor(context, status) ?? theme.secondaryText);
     final nonWorking = isNonWorkingDay(day);
     final holiday = holidayOn(day);
 
@@ -386,7 +368,7 @@ class AgendaTab extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? theme.primary.withValues(alpha: 0.15)
-              : (holiday != null && inMonth ? agendaWarningColor.withValues(alpha: 0.08) : null),
+              : (holiday != null && inMonth ? StatusColors.of(context).warning.withValues(alpha: 0.08) : null),
           borderRadius: BorderRadius.circular(8.0),
           border: Border.all(
             color: isToday ? theme.primary : (isSelected ? theme.primary.withValues(alpha: 0.5) : Colors.transparent),

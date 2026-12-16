@@ -155,7 +155,7 @@ void main() {
     expect(find.text('Novo item'), findsOneWidget);
   });
 
-  testWidgets('no celular (375x812) o Painel cabe e as abas rolam', (tester) async {
+  testWidgets('no celular (375x812) o Painel cabe e o menu abre', (tester) async {
     await openDashboard(tester, size: const Size(375, 812));
     expect(tester.takeException(), isNull);
 
@@ -173,7 +173,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('na largura de 600 px as seis abas cabem sem erro', (tester) async {
+  testWidgets('na largura de 600 px a troca de seção funciona sem erro', (tester) async {
     await openDashboard(tester, size: const Size(600, 900));
     expect(tester.takeException(), isNull);
     await openOfficeTab(tester, 'Financeiro');

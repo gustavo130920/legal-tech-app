@@ -5,6 +5,7 @@ import 'package:legal_flow/features/office/domain/office_models.dart';
 import 'package:legal_flow/features/office/ui/agenda_view_model.dart';
 import 'package:legal_flow/features/office/ui/finance_view_model.dart';
 import 'package:legal_flow/features/office/ui/office_view_model.dart';
+import 'package:legal_flow/pages/office/office_sections.dart';
 import 'package:legal_flow/pages/office/office_widget.dart';
 
 import '../features/office/agenda_view_model_test.dart' show FakeAgendaRepository;
@@ -62,7 +63,7 @@ void main() {
     expect(find.text('Em andamento há 1 ano e 2 meses'), findsOneWidget);
     expect(find.textContaining('Cliente: Maria Souza'), findsOneWidget);
     expect(find.textContaining('Êxito (30%): R\$ 15.000,00'), findsOneWidget);
-    expect(find.text('Processos (1)'), findsOneWidget);
+    expect(menuCount('Processos', 1), findsOneWidget);
   });
 
   testWidgets('orienta quando ainda não há processos', (tester) async {
@@ -79,7 +80,8 @@ void main() {
       ]),
     );
 
-    await openOfficeTab(tester, 'Clientes (2)');
+    await openOfficeTab(tester, 'Clientes');
+    expect(menuCount('Clientes', 2), findsOneWidget);
 
     expect(find.text('João Lima'), findsOneWidget);
     expect(find.textContaining('1 processo'), findsOneWidget);
@@ -98,5 +100,29 @@ void main() {
 
     expect(find.text('Dê um nome para reconhecer o processo.'), findsOneWidget);
     expect(find.text('Use o formato dd/mm/aaaa.'), findsOneWidget);
+  });
+
+  testWidgets('no computador o menu lateral fica sempre à vista', (tester) async {
+    await pumpOffice(tester, const OfficeData(clients: [], cases: []));
+    expect(find.byType(OfficeSideMenu), findsOneWidget);
+    expect(find.byTooltip('Abrir menu'), findsNothing);
+    for (final section in OfficeSection.values) {
+      await openOfficeTab(tester, section.label);
+      expect(tester.takeException(), isNull, reason: section.label);
+    }
+  });
+
+  testWidgets('no celular o menu abre pelo botão, fecha ao escolher e o título muda', (tester) async {
+    await pumpOffice(tester, const OfficeData(clients: [], cases: []));
+    tester.view.physicalSize = const Size(375, 812);
+    await tester.pumpAndSettle();
+    expect(find.byType(OfficeSideMenu), findsNothing);
+
+    await openOfficeTab(tester, 'Clientes');
+
+    expect(find.byType(OfficeSideMenu), findsNothing);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Clientes')), findsOneWidget);
+    expect(find.text('Novo cliente'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

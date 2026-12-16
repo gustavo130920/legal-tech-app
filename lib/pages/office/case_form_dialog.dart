@@ -5,6 +5,7 @@ import '/features/office/domain/office_models.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
 
+import 'client_search_field.dart';
 import 'office_form_helpers.dart';
 
 /// Formulário de cadastro e edição de processo. Fecha sozinho depois de salvar.
@@ -40,6 +41,7 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
   late final TextEditingController _notes;
   String? _area;
   int? _clientId;
+  bool _clientUnmatched = false;
   Map<String, String> _errors = const {};
   String? _saveError;
   bool _saving = false;
@@ -121,11 +123,15 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
       successFeePercent: _percent.text,
       notes: _notes.text,
     );
+    final errors = {
+      ...result.errors,
+      if (_clientUnmatched) 'client': 'Escolha um cliente da lista ou apague o texto.',
+    };
     setState(() {
-      _errors = result.errors;
+      _errors = errors;
       _saveError = null;
     });
-    if (!result.isValid) return;
+    if (errors.isNotEmpty) return;
 
     setState(() => _saving = true);
     try {
@@ -175,24 +181,15 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
                   ],
                   onChanged: (value) => setState(() => _area = value),
                 ),
-                second: DropdownButtonFormField<int?>(
-                  initialValue: _clientId,
-                  isExpanded: true,
-                  dropdownColor: style.theme.secondaryBackground,
-                  style: style.fieldStyle,
-                  decoration: style.decoration(
-                    label: 'Cliente',
-                    helper: widget.clients.isEmpty ? 'Cadastre clientes na aba Clientes.' : null,
-                  ),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Sem cliente')),
-                    for (final client in widget.clients)
-                      DropdownMenuItem<int?>(
-                        value: client.id,
-                        child: Text(client.name, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => _clientId = value),
+                second: ClientSearchField(
+                  clients: widget.clients,
+                  initialClientId: _clientId,
+                  error: _errors['client'],
+                  onChanged: (id, {required unmatched}) => setState(() {
+                    _clientId = id;
+                    _clientUnmatched = unmatched;
+                    if (!unmatched) _errors = {..._errors}..remove('client');
+                  }),
                 ),
               ),
               TextField(

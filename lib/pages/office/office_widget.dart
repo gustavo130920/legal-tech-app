@@ -1,16 +1,21 @@
+import '/components/theme_toggle_button.dart';
+import '/core/theme/status_colors.dart';
 import '/app_state.dart';
 import '/core/errors/user_messages.dart';
+import '/features/library/data/areas_repository.dart';
+import '/features/library/domain/legal_areas.dart';
+import '/features/library/ui/areas_view_model.dart';
 import '/features/office/data/agenda_repository.dart';
 import '/features/office/data/finance_repository.dart';
 import '/features/office/data/office_repository.dart';
 import '/features/office/domain/agenda.dart';
+import '/features/office/domain/dashboard.dart';
 import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
 import '/features/office/ui/agenda_view_model.dart';
 import '/features/office/ui/finance_view_model.dart';
 import '/features/office/ui/office_view_model.dart';
-import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
@@ -20,19 +25,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main_menu/main_menu_widget.dart';
 import 'agenda_form_dialog.dart';
 import 'agenda_tab.dart';
+import 'case_agenda.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
 import 'dashboard_tab.dart';
 import 'finance_form_dialog.dart';
 import 'finance_tab.dart';
 import 'kanban_board.dart';
-
-const Color _activeColor = Color(0xFF14B8A6);
-const Color _finishedColor = Color(0xFF64748B);
+import 'office_sections.dart';
 
 /// Gestão do escritório: painel, processos, Kanban, agenda, financeiro e clientes.
 ///
-/// O Painel é a primeira aba: ao abrir a tela o advogado já vê os atrasados
+/// O Painel é a primeira opção do menu lateral: ao abrir a tela o advogado já vê os atrasados
 /// da agenda, os processos que passaram da média e o dinheiro dos últimos meses.
 class OfficeWidget extends StatefulWidget {
   const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel});
@@ -49,23 +53,22 @@ class OfficeWidget extends StatefulWidget {
   State<OfficeWidget> createState() => _OfficeWidgetState();
 }
 
-class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderStateMixin {
+class _OfficeWidgetState extends State<OfficeWidget> {
   late final OfficeViewModel _vm;
   late final AgendaViewModel _agenda;
   late final FinanceViewModel _finance;
-  late final TabController _tabs;
+  OfficeSection _section = OfficeSection.dashboard;
   final _caseSearch = TextEditingController();
   final _clientSearch = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 6, vsync: this)..addListener(() => setState(() {}));
     _vm = widget.viewModel ??
         OfficeViewModel(
           repository: SupabaseOfficeRepository(Supabase.instance.client),
           currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
-          savedAreas: globalSavedAreas.isNotEmpty ? globalSavedAreas : globalAreaDatabase.keys.toSet(),
+          savedAreas: globalSavedAreas.isNotEmpty ? globalSavedAreas : builtInAreas.toSet(),
         );
     _agenda = widget.agendaViewModel ??
         AgendaViewModel(
@@ -93,7 +96,6 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     if (widget.viewModel == null) _vm.dispose();
     if (widget.agendaViewModel == null) _agenda.dispose();
     if (widget.financeViewModel == null) _finance.dispose();
-    _tabs.dispose();
     _caseSearch.dispose();
     _clientSearch.dispose();
     super.dispose();
@@ -104,6 +106,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   }
 
   Future<void> _load() async {
+    if (widget.viewModel == null && globalSavedAreas.isEmpty) await _restoreAreas();
     try {
       await _vm.load();
     } catch (e) {
@@ -118,6 +121,21 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
       await _finance.load();
     } catch (e) {
       _showMessage('Erro ao carregar o financeiro. ${friendlyError(e)}', color: Colors.red);
+    }
+  }
+
+  /// Página recarregada: busca as áreas do advogado, que só o menu carregava.
+  Future<void> _restoreAreas() async {
+    try {
+      final client = Supabase.instance.client;
+      await restoreSavedAreas(
+        repository: SupabaseAreasRepository(client),
+        currentUserId: () => client.auth.currentUser?.id,
+      );
+      if (mounted && globalSavedAreas.isNotEmpty) _vm.setSavedAreas(globalSavedAreas);
+    } catch (e) {
+      // Sem as áreas salvas a tela continua funcionando com a lista padrão.
+      debugPrint('Falha ao carregar as áreas: $e');
     }
   }
 
@@ -174,8 +192,8 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     if (saved == true) _showMessage('Cliente salvo com sucesso!', color: Colors.green);
   }
 
-  Future<void> _openAgendaForm(AgendaItem? item, {DateTime? day}) async {
-    final filter = _agenda.processFilter;
+  Future<void> _openAgendaForm(AgendaItem? item, {DateTime? day, int? processId}) async {
+    final filter = processId ?? _agenda.processFilter;
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -242,32 +260,6 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     }
   }
 
-  /// [scrollable]: no celular as abas rolam e não podem usar Flexible.
-  Widget _agendaTabLabel({required bool scrollable}) {
-    final overdue = _agenda.overdueCount;
-    const label = Text('Agenda', overflow: TextOverflow.fade, softWrap: false);
-    return Tab(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (scrollable) label else const Flexible(child: label),
-          if (overdue > 0) ...[
-            const SizedBox(width: 6.0),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
-              decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(10.0)),
-              child: Text(
-                '$overdue',
-                semanticsLabel: '$overdue atrasados',
-                style: const TextStyle(color: Colors.white, fontSize: 12.0),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   /// Aviso de que os lançamentos do financeiro ficam, só sem a ligação.
   String _keptEntriesNote(int count, String what) => switch (count) {
         0 => '',
@@ -307,28 +299,103 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
     }
   }
 
+  /// No celular o menu abre por cima da tela; aqui ele fecha ao escolher.
+  Widget _sideMenu(BuildContext context, {required bool inDrawer}) => OfficeSideMenu(
+        current: _section,
+        counts: {OfficeSection.cases: _vm.cases.length, OfficeSection.clients: _vm.clients.length},
+        overdueCount: countAgenda(_agenda.items, _agenda.today).overdue,
+        onSelected: (section) {
+          if (inDrawer) Navigator.pop(context);
+          setState(() => _section = section);
+        },
+      );
+
+  Widget _buildSection() => switch (_section) {
+        OfficeSection.dashboard => DashboardTab(
+            office: _vm,
+            agenda: _agenda,
+            finance: _finance,
+            filters: _areaChips(),
+            onOpenCase: _openCaseForm,
+            onOpenAgenda: () => setState(() => _section = OfficeSection.agenda),
+          ),
+        OfficeSection.cases => _buildCasesTab(),
+        OfficeSection.kanban => KanbanBoard(vm: _vm, filters: _areaChips(), onOpenCase: _openCaseForm),
+        OfficeSection.agenda => AgendaTab(
+            vm: _agenda,
+            cases: _vm.cases,
+            onOpen: _openAgendaForm,
+            onDelete: _deleteAgendaItem,
+            onToggle: _toggleAgendaItem,
+          ),
+        OfficeSection.finance => FinanceTab(
+            vm: _finance,
+            cases: _vm.cases,
+            clients: _vm.clients,
+            onOpen: _openFinanceForm,
+            onDelete: _deleteFinanceEntry,
+          ),
+        OfficeSection.clients => _buildClientsTab(),
+      };
+
+  /// Botão de cadastro da seção. O Painel só mostra números e não tem.
+  Widget? _addButton(FlutterFlowTheme theme) {
+    final (String, VoidCallback)? action = switch (_section) {
+      OfficeSection.dashboard => null,
+      OfficeSection.cases => ('Novo processo', _openCaseForm),
+      OfficeSection.kanban => ('Nova coluna', () => showNewColumnDialog(context, _vm)),
+      OfficeSection.agenda => ('Novo item', () => _openAgendaForm(null)),
+      OfficeSection.finance => ('Novo lançamento', () => _openFinanceForm(null)),
+      OfficeSection.clients => ('Novo cliente', _openClientForm),
+    };
+    if (action == null) return null;
+    final (label, onPressed) = action;
+    return FloatingActionButton.extended(
+      backgroundColor: theme.primary,
+      onPressed: _vm.isSaving || _finance.isSaving ? null : onPressed,
+      icon: const Icon(Icons.add_rounded, color: Colors.white),
+      label: Text(label, style: const TextStyle(color: Colors.white)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
-    final tab = _tabs.index;
-    // No celular as abas ficam sem contadores e rolam de lado se não couberem.
-    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
       backgroundColor: theme.primaryBackground,
+      drawer: wide
+          ? null
+          : Drawer(
+              width: 260.0,
+              backgroundColor: theme.secondaryBackground,
+              child: SafeArea(child: Builder(builder: (context) => _sideMenu(context, inDrawer: true))),
+            ),
       appBar: AppBar(
         backgroundColor: theme.secondaryBackground,
         automaticallyImplyLeading: false,
-        leading: FlutterFlowIconButton(
-          borderColor: Colors.transparent,
-          borderRadius: 30.0,
-          borderWidth: 1.0,
-          buttonSize: 60.0,
-          icon: Icon(Icons.arrow_back_rounded, color: theme.primaryText, size: 24.0),
-          onPressed: () async => context.goNamed(MainMenuWidget.routeName),
+        leadingWidth: wide ? null : 96.0,
+        leading: Row(
+          children: [
+            if (!wide)
+              Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Abrir menu',
+                  icon: Icon(Icons.menu_rounded, color: theme.primaryText),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
+              ),
+            IconButton(
+              tooltip: 'Voltar ao início',
+              icon: Icon(Icons.arrow_back_rounded, color: theme.primaryText),
+              onPressed: () => context.goNamed(MainMenuWidget.routeName),
+            ),
+          ],
         ),
         title: Text(
-          'Gestão do escritório',
+          // No celular o menu fica escondido: o título diz onde a pessoa está.
+          wide ? 'Gestão do escritório' : _section.label,
           style: theme.titleMedium.override(
             font: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
             color: theme.primaryText,
@@ -336,88 +403,24 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
         ),
         centerTitle: false,
         elevation: 0.0,
-        bottom: TabBar(
-          controller: _tabs,
-          isScrollable: narrow,
-          tabAlignment: narrow ? TabAlignment.center : null,
-          labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 8.0) : null,
-          indicatorColor: theme.primary,
-          labelColor: theme.primaryText,
-          unselectedLabelColor: theme.secondaryText,
-          tabs: [
-            const Tab(text: 'Painel'),
-            Tab(text: narrow ? 'Processos' : 'Processos (${_vm.cases.length})'),
-            const Tab(text: 'Kanban'),
-            _agendaTabLabel(scrollable: narrow),
-            const Tab(text: 'Financeiro'),
-            Tab(text: narrow ? 'Clientes' : 'Clientes (${_vm.clients.length})'),
-          ],
+        actions: const [ThemeToggleButton(), SizedBox(width: 8.0)],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1.0),
+          child: Container(color: theme.alternate, height: 1.0),
         ),
       ),
-      // O Painel só mostra números; os cadastros ficam nas outras abas.
-      floatingActionButton: tab == 0
-          ? null
-          : FloatingActionButton.extended(
-              backgroundColor: theme.primary,
-              onPressed: _vm.isSaving || _finance.isSaving
-                  ? null
-                  : () => switch (tab) {
-                        1 => _openCaseForm(),
-                        2 => showNewColumnDialog(context, _vm),
-                        3 => _openAgendaForm(null),
-                        4 => _openFinanceForm(null),
-                        _ => _openClientForm(),
-                      },
-              icon: const Icon(Icons.add_rounded, color: Colors.white),
-              label: Text(
-                switch (tab) {
-                  1 => 'Novo processo',
-                  2 => 'Nova coluna',
-                  3 => 'Novo item',
-                  4 => 'Novo lançamento',
-                  _ => 'Novo cliente',
-                },
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-      body: Column(
+      floatingActionButton: _addButton(theme),
+      body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (wide) ...[
+            SizedBox(width: OfficeSideMenu.width, child: _sideMenu(context, inDrawer: false)),
+            VerticalDivider(width: 1.0, thickness: 1.0, color: theme.alternate),
+          ],
           Expanded(
             child: _vm.isLoading && _vm.cases.isEmpty && _vm.clients.isEmpty
                 ? const Center(child: CircularProgressIndicator())
-                : TabBarView(
-                    controller: _tabs,
-                    // O arraste dos cartões do Kanban não pode virar troca de aba.
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [
-                      DashboardTab(
-                        office: _vm,
-                        agenda: _agenda,
-                        finance: _finance,
-                        filters: _areaChips(),
-                        onOpenCase: _openCaseForm,
-                        onOpenAgenda: () => _tabs.animateTo(3),
-                      ),
-                      _buildCasesTab(),
-                      KanbanBoard(vm: _vm, filters: _areaChips(), onOpenCase: _openCaseForm),
-                      AgendaTab(
-                        vm: _agenda,
-                        cases: _vm.cases,
-                        onOpen: _openAgendaForm,
-                        onDelete: _deleteAgendaItem,
-                        onToggle: _toggleAgendaItem,
-                      ),
-                      FinanceTab(
-                        vm: _finance,
-                        cases: _vm.cases,
-                        clients: _vm.clients,
-                        onOpen: _openFinanceForm,
-                        onDelete: _deleteFinanceEntry,
-                      ),
-                      _buildClientsTab(),
-                    ],
-                  ),
+                : KeyedSubtree(key: ValueKey(_section), child: _buildSection()),
           ),
         ],
       ),
@@ -523,7 +526,7 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
   Widget _caseCard(LegalCase item) {
     final theme = FlutterFlowTheme.of(context);
     final client = _vm.clientById(item.clientId);
-    final statusColor = item.isFinished ? _finishedColor : _activeColor;
+    final statusColor = item.isFinished ? StatusColors.of(context).done : StatusColors.of(context).soon;
     final status = item.isFinished
         ? 'Finalizado em ${formatDate(item.finishedOn!)} · durou ${describeElapsed(item.startedOn, item.finishedOn!)}'
         : 'Em andamento há ${describeElapsed(item.startedOn, _vm.today)}';
@@ -593,6 +596,14 @@ class _OfficeWidgetState extends State<OfficeWidget> with SingleTickerProviderSt
               ),
               const SizedBox(height: 8.0),
               Text(details.join('  ·  '), style: TextStyle(color: theme.secondaryText, fontSize: 13.0)),
+              CaseAgenda(
+                key: ValueKey('case-agenda-${item.id}'),
+                legalCase: item,
+                items: _agenda.items,
+                today: _agenda.today,
+                onOpen: _openAgendaForm,
+                onAdd: () => _openAgendaForm(null, processId: item.id),
+              ),
             ],
           ),
         ),

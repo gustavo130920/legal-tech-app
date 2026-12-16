@@ -1,12 +1,17 @@
 import '/core/errors/user_messages.dart';
 import '/components/button/button_widget.dart';
 import '/components/quick_action/quick_action_widget.dart';
+import '/components/theme_toggle_button.dart';
+import '/features/library/data/areas_repository.dart';
+import '/features/library/domain/legal_areas.dart';
+import '/features/library/ui/areas_view_model.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/index.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'add_area_field.dart';
 import 'main_menu_model.dart';
 export 'main_menu_model.dart';
 
@@ -27,25 +32,23 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
-  late Set<String> _selectedAreas;
-  late Set<String> _savedAreas;
+  late final AreasViewModel _areas;
 
   String _userName = 'Usuário';
   String _userInitials = 'US';
   bool _isLoading = true;
-  bool _isSavingConfig = false;
   bool _areaSettingsOpen = false;
 
-  bool get _showAreaSettings => _areaSettingsOpen || _savedAreas.isEmpty;
+  bool get _showAreaSettings => _areaSettingsOpen || _areas.saved.isEmpty;
 
-  final Map<String, Map<String, dynamic>> _areaData = {
-    'Trabalhista': {'icon': Icons.work_rounded},
-    'Civil': {'icon': Icons.gavel_rounded},
-    'Penal': {'icon': Icons.balance_rounded},
-    'Previdenciário': {'icon': Icons.account_balance_rounded},
-    'Tributário': {'icon': Icons.attach_money_rounded},
-    'Empresarial': {'icon': Icons.corporate_fare_rounded},
-    'Contratos': {'icon': Icons.description_rounded},
+  static const Map<String, IconData> _areaIcons = {
+    'Trabalhista': Icons.work_rounded,
+    'Civil': Icons.gavel_rounded,
+    'Penal': Icons.balance_rounded,
+    'Previdenciário': Icons.account_balance_rounded,
+    'Tributário': Icons.attach_money_rounded,
+    'Empresarial': Icons.corporate_fare_rounded,
+    'Contratos': Icons.description_rounded,
   };
 
   @override
@@ -53,14 +56,17 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
     super.initState();
     _model = createModel(context, () => MainMenuModel());
 
-    _savedAreas = Set.from(globalSavedAreas);
-    _selectedAreas = Set.from(globalSavedAreas);
+    _areas = AreasViewModel(
+      repository: SupabaseAreasRepository(Supabase.instance.client),
+      currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
+    )..addListener(() => safeSetState(() {}));
 
     _initializeDashboard();
   }
 
   @override
   void dispose() {
+    _areas.dispose();
     _model.dispose();
     super.dispose();
   }
@@ -77,28 +83,8 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
       if (names.length > 1) initials += names.last[0].toUpperCase();
 
       try {
-        final response = await Supabase.instance.client
-            .from('user_areas')
-            .select('areas')
-            .eq('user_id', user.id)
-            .maybeSingle();
-
-        // Resposta de uma sessão anterior nunca pode entrar na memória atual.
+        await _areas.load();
         if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
-
-        if (response != null && response['areas'] != null) {
-          final List<dynamic> dbAreas = response['areas'];
-          final Set<String> loadedAreas = dbAreas.map((e) => e.toString()).toSet();
-          
-          globalSavedAreas = loadedAreas;
-          _savedAreas = Set.from(loadedAreas);
-          _selectedAreas = Set.from(loadedAreas);
-        } else {
-          // CORREÇÃO: Limpa a tela caso o usuário logado não tenha nenhuma área salva
-          globalSavedAreas.clear();
-          _savedAreas.clear();
-          _selectedAreas.clear();
-        }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -123,8 +109,6 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
       
       // CORREÇÃO: Limpeza profunda de RAM ao fazer logout para evitar vazamento de dados entre contas
       clearSessionMemory();
-      _savedAreas.clear();
-      _selectedAreas.clear();
 
       if (mounted) {
         context.goNamed(LoginWidget.routeName);
@@ -136,38 +120,11 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
     }
   }
 
-  void _toggleArea(String areaName) {
-    safeSetState(() {
-      if (_selectedAreas.contains(areaName)) {
-        _selectedAreas.remove(areaName);
-      } else {
-        _selectedAreas.add(areaName);
-      }
-    });
-  }
-
-  Future<void> _saveAreasToSupabase() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) return;
-
-    safeSetState(() => _isSavingConfig = true);
-
+  Future<void> _saveAreas() async {
     try {
-      final areaList = _selectedAreas.toList();
-
-      await Supabase.instance.client.from('user_areas').upsert(
-        {
-          'user_id': user.id,
-          'areas': areaList,
-        },
-        onConflict: 'user_id',
-      );
-
-      safeSetState(() {
-        _savedAreas = Set.from(_selectedAreas);
-        globalSavedAreas = Set.from(_selectedAreas);
-        _areaSettingsOpen = false;
-      });
+      await _areas.save();
+      if (!mounted) return;
+      safeSetState(() => _areaSettingsOpen = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Configurações salvas com sucesso!'), backgroundColor: Colors.green),
@@ -176,8 +133,6 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erro ao salvar configurações. ${friendlyError(e)}'), backgroundColor: Colors.red),
       );
-    } finally {
-      safeSetState(() => _isSavingConfig = false);
     }
   }
 
@@ -236,10 +191,10 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
     required String name,
     required IconData icon,
   }) {
-    final isSelected = _selectedAreas.contains(name);
+    final isSelected = _areas.selected.contains(name);
 
     return InkWell(
-      onTap: () => _toggleArea(name),
+      onTap: () => _areas.toggle(name),
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
       child: AnimatedContainer(
@@ -401,27 +356,32 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Olá, $_userName',
-                                style: FlutterFlowTheme.of(context).titleLarge.override(
-                                      font: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
-                                      color: FlutterFlowTheme.of(context).primaryText,
-                                    ),
-                              ),
-                              Text(
-                                'Bem-vindo ao LegalTech',
-                                style: FlutterFlowTheme.of(context).bodyMedium.override(
-                                      font: GoogleFonts.inter(),
-                                      color: FlutterFlowTheme.of(context).secondaryText,
-                                    ),
-                              ),
-                            ].divide(const SizedBox(height: 4.0)),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Olá, $_userName',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: FlutterFlowTheme.of(context).titleLarge.override(
+                                        font: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+                                        color: FlutterFlowTheme.of(context).primaryText,
+                                      ),
+                                ),
+                                Text(
+                                  'Bem-vindo ao LegalTech',
+                                  style: FlutterFlowTheme.of(context).bodyMedium.override(
+                                        font: GoogleFonts.inter(),
+                                        color: FlutterFlowTheme.of(context).secondaryText,
+                                      ),
+                                ),
+                              ].divide(const SizedBox(height: 4.0)),
+                            ),
                           ),
+                          const SizedBox(width: 8.0),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -440,6 +400,7 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                                 ),
                               ),
                               const SizedBox(width: 8.0),
+                              const ThemeToggleButton(),
                               IconButton(
                                 tooltip: 'Sair da conta',
                                 icon: const Icon(Icons.logout_rounded, color: Colors.redAccent, size: 22.0),
@@ -449,8 +410,8 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                           ),
                         ],
                       ),
-                      if (_savedAreas.isEmpty) _buildGettingStarted(),
-                      if (_savedAreas.isNotEmpty)
+                      if (_areas.saved.isEmpty) _buildGettingStarted(),
+                      if (_areas.saved.isNotEmpty)
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.start,
@@ -472,15 +433,15 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              ..._savedAreas.map((area) {
-                                  final icon = _areaData[area]?['icon'] as IconData? ?? Icons.folder_rounded;
+                              ..._areas.saved.map((area) {
+                                  final icon = _areaIcons[area] ?? Icons.folder_rounded;
                                   final topicsList = globalAreaDatabase[area]?['topics'] as List?;
                                   final int topicCount = topicsList?.length ?? 0;
 
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 8.0),
                                     child: _buildActiveModuleCard(
-                                      name: area == 'Contratos' ? area : 'Direito $area',
+                                      name: areaLabel(area),
                                       icon: icon,
                                       topicCount: topicCount,
                                       onTap: () {
@@ -494,7 +455,7 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                           ),
                         ].divide(const SizedBox(height: 16.0)),
                       ),
-                      if (_savedAreas.isNotEmpty)
+                      if (_areas.saved.isNotEmpty)
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.start,
@@ -543,7 +504,7 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                           ),
                         ].divide(const SizedBox(height: 16.0)),
                       ),
-                      if (_savedAreas.isNotEmpty)
+                      if (_areas.saved.isNotEmpty)
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
@@ -594,26 +555,22 @@ class _MainMenuWidgetState extends State<MainMenuWidget> {
                                       ),
                                       primary: false, shrinkWrap: true, scrollDirection: Axis.vertical,
                                       children: [
-                                        _buildAreaConfigCard(name: 'Trabalhista', icon: Icons.work_rounded),
-                                        _buildAreaConfigCard(name: 'Civil', icon: Icons.gavel_rounded),
-                                        _buildAreaConfigCard(name: 'Penal', icon: Icons.balance_rounded),
-                                        _buildAreaConfigCard(name: 'Previdenciário', icon: Icons.account_balance_rounded),
-                                        _buildAreaConfigCard(name: 'Tributário', icon: Icons.attach_money_rounded),
-                                        _buildAreaConfigCard(name: 'Empresarial', icon: Icons.corporate_fare_rounded),
-                                        _buildAreaConfigCard(name: 'Contratos', icon: Icons.description_rounded),
+                                        for (final area in _areas.options)
+                                          _buildAreaConfigCard(name: area, icon: _areaIcons[area] ?? Icons.folder_rounded),
                                       ],
                                     ),
+                                    AddAreaField(onAdd: _areas.addCustom),
                                     const SizedBox(height: 8.0),
                                     InkWell(
-                                      onTap: _isSavingConfig ? null : _saveAreasToSupabase,
+                                      onTap: _areas.isSaving ? null : _saveAreas,
                                       child: wrapWithModel(
                                         model: _model.buttonModel,
                                         updateCallback: () => safeSetState(() {}),
                                         child: ButtonWidget(
-                                          icon: Icon(Icons.save_rounded, color: FlutterFlowTheme.of(context).primaryText, size: 24.0),
+                                          icon: Icon(Icons.save_rounded, color: FlutterFlowTheme.of(context).onPrimary, size: 24.0),
                                           iconPresent: true, iconEndPresent: false,
-                                          content: _isSavingConfig ? 'Salvando...' : 'Salvar Configuração',
-                                          variant: 'primary', size: 'medium', fullWidth: true, loading: false, disabled: _isSavingConfig,
+                                          content: _areas.isSaving ? 'Salvando...' : 'Salvar Configuração',
+                                          variant: 'primary', size: 'medium', fullWidth: true, loading: false, disabled: _areas.isSaving,
                                         ),
                                       ),
                                     ),

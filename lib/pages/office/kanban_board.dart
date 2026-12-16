@@ -1,3 +1,4 @@
+import '/core/theme/status_colors.dart';
 import '/core/errors/user_messages.dart';
 import '/features/office/domain/kanban.dart';
 import '/features/office/domain/office_formats.dart';
@@ -387,7 +388,7 @@ class _KanbanBoardState extends State<KanbanBoard> {
                     Text(
                       elapsed,
                       style: TextStyle(
-                        color: item.isFinished ? const Color(0xFF64748B) : const Color(0xFF14B8A6),
+                        color: item.isFinished ? StatusColors.of(context).done : StatusColors.of(context).soon,
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
                       ),

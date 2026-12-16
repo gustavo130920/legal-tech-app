@@ -168,6 +168,16 @@ List<AgendaItem> sortAgenda(List<AgendaItem> items, {bool newestFirst = false}) 
   return [...items]..sort(compare);
 }
 
+/// Itens ligados ao processo: pendentes (o mais antigo primeiro) e
+/// concluídos (o mais recente primeiro).
+({List<AgendaItem> pending, List<AgendaItem> done}) agendaOfCase(List<AgendaItem> items, int caseId) {
+  final linked = items.where((item) => item.processId == caseId);
+  return (
+    pending: sortAgenda(linked.where((item) => !item.done).toList()),
+    done: sortAgenda(linked.where((item) => item.done).toList(), newestFirst: true),
+  );
+}
+
 // ---------------------------------------------------------------- Feriados
 
 /// Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher).

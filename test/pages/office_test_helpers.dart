@@ -1,13 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legal_flow/pages/office/office_sections.dart';
 
-/// Abre uma aba da Gestão do escritório. Procura o nome só na barra de abas,
-/// porque o Painel também tem títulos como "Agenda" e "Financeiro". No
-/// celular as abas rolam, então rola até a aba antes de tocar.
+/// Abre uma seção da Gestão do escritório pelo menu lateral. No celular o menu
+/// fica escondido, então abre antes pelo botão.
 Future<void> openOfficeTab(WidgetTester tester, String label) async {
-  final tab = find.descendant(of: find.byType(TabBar), matching: find.textContaining(label)).first;
-  await tester.ensureVisible(tab);
-  await tester.pumpAndSettle();
-  await tester.tap(tab);
+  final menuButton = find.byTooltip('Abrir menu');
+  if (menuButton.evaluate().isNotEmpty) {
+    await tester.tap(menuButton);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.descendant(of: find.byType(OfficeSideMenu), matching: find.text(label)));
   await tester.pumpAndSettle();
 }
+
+/// Número que aparece ao lado do nome da seção no menu.
+Finder menuCount(String label, int count) => find.descendant(
+      of: find.ancestor(
+        of: find.descendant(of: find.byType(OfficeSideMenu), matching: find.text(label)),
+        matching: find.byType(InkWell),
+      ),
+      matching: find.text('$count'),
+    );
