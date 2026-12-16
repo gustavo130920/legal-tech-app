@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legal_flow/features/office/ui/crm_view_model.dart';
 import 'package:legal_flow/pages/office/office_sections.dart';
+
+import '../features/office/crm_test.dart' show FakeCrmRepository;
+
+/// CRM sem dados, para as telas que não dependem dele.
+CrmViewModel emptyCrm() {
+  final vm = CrmViewModel(repository: FakeCrmRepository(), currentUserId: () => 'user-1');
+  addTearDown(vm.dispose);
+  return vm;
+}
 
 /// Abre uma seção da Gestão do escritório pelo menu lateral. No celular o menu
 /// fica escondido, então abre antes pelo botão.

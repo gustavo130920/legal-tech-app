@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '/features/office/domain/crm.dart';
 import '/features/office/domain/kanban.dart';
 import '/features/office/domain/office_models.dart';
 
@@ -41,7 +42,7 @@ class SupabaseOfficeRepository implements OfficeRepository {
   Future<OfficeData> load({required String userId}) async {
     final clients = await _client
         .from('clients')
-        .select('id, name, document, email, phone, notes')
+        .select('id, name, document, email, phone, notes, crm_stage, next_contact_on')
         .eq('user_id', userId)
         .order('name', ascending: true);
 
@@ -141,6 +142,8 @@ Client clientFromRow(dynamic row) => Client(
       email: row['email'] as String?,
       phone: row['phone'] as String?,
       notes: row['notes'] as String?,
+      stage: CrmStage.fromCode(row['crm_stage'] as String?),
+      nextContactOn: row['next_contact_on'] == null ? null : DateTime.parse(row['next_contact_on'] as String),
     );
 
 Map<String, dynamic> clientToRow(ClientInput input) => {
@@ -149,6 +152,8 @@ Map<String, dynamic> clientToRow(ClientInput input) => {
       'email': input.email,
       'phone': input.phone,
       'notes': input.notes,
+      'crm_stage': input.stage.code,
+      'next_contact_on': input.nextContactOn == null ? null : _isoDate(input.nextContactOn!),
     };
 
 LegalCase caseFromRow(dynamic row) {

@@ -6,14 +6,18 @@ import '/features/library/data/areas_repository.dart';
 import '/features/library/domain/legal_areas.dart';
 import '/features/library/ui/areas_view_model.dart';
 import '/features/office/data/agenda_repository.dart';
+import '/features/office/data/crm_repository.dart';
 import '/features/office/data/finance_repository.dart';
 import '/features/office/data/office_repository.dart';
 import '/features/office/domain/agenda.dart';
+import '/features/office/domain/contacts.dart';
+import '/features/office/domain/crm.dart';
 import '/features/office/domain/dashboard.dart';
 import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
 import '/features/office/ui/agenda_view_model.dart';
+import '/features/office/ui/crm_view_model.dart';
 import '/features/office/ui/finance_view_model.dart';
 import '/features/office/ui/office_view_model.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -28,18 +32,23 @@ import 'agenda_tab.dart';
 import 'case_agenda.dart';
 import 'case_form_dialog.dart';
 import 'client_form_dialog.dart';
+import 'client_history_dialog.dart';
+import 'contact_form_dialog.dart';
+import 'contacts_tab.dart';
+import 'crm_tab.dart';
 import 'dashboard_tab.dart';
 import 'finance_form_dialog.dart';
 import 'finance_tab.dart';
 import 'kanban_board.dart';
 import 'office_sections.dart';
 
-/// Gestão do escritório: painel, processos, Kanban, agenda, financeiro e clientes.
+/// Gestão do escritório: painel, processos, Kanban, agenda, financeiro,
+/// clientes, CRM e contatos.
 ///
 /// O Painel é a primeira opção do menu lateral: ao abrir a tela o advogado já vê os atrasados
 /// da agenda, os processos que passaram da média e o dinheiro dos últimos meses.
 class OfficeWidget extends StatefulWidget {
-  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel});
+  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel, this.crmViewModel});
 
   static String routeName = 'Office';
   static String routePath = '/office';
@@ -48,6 +57,7 @@ class OfficeWidget extends StatefulWidget {
   final OfficeViewModel? viewModel;
   final AgendaViewModel? agendaViewModel;
   final FinanceViewModel? financeViewModel;
+  final CrmViewModel? crmViewModel;
 
   @override
   State<OfficeWidget> createState() => _OfficeWidgetState();
@@ -57,9 +67,11 @@ class _OfficeWidgetState extends State<OfficeWidget> {
   late final OfficeViewModel _vm;
   late final AgendaViewModel _agenda;
   late final FinanceViewModel _finance;
+  late final CrmViewModel _crm;
   OfficeSection _section = OfficeSection.dashboard;
   final _caseSearch = TextEditingController();
   final _clientSearch = TextEditingController();
+  final _contactSearch = TextEditingController();
 
   @override
   void initState() {
@@ -80,11 +92,18 @@ class _OfficeWidgetState extends State<OfficeWidget> {
           repository: SupabaseFinanceRepository(Supabase.instance.client),
           currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
         );
+    _crm = widget.crmViewModel ??
+        CrmViewModel(
+          repository: SupabaseCrmRepository(Supabase.instance.client),
+          currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
+        );
     _vm.addListener(_onChanged);
     _agenda.addListener(_onChanged);
     _finance.addListener(_onChanged);
+    _crm.addListener(_onChanged);
     _caseSearch.addListener(() => _vm.setCaseQuery(_caseSearch.text));
     _clientSearch.addListener(() => _vm.setClientQuery(_clientSearch.text));
+    _contactSearch.addListener(() => _crm.setQuery(_contactSearch.text));
     _load();
   }
 
@@ -93,11 +112,14 @@ class _OfficeWidgetState extends State<OfficeWidget> {
     _vm.removeListener(_onChanged);
     _agenda.removeListener(_onChanged);
     _finance.removeListener(_onChanged);
+    _crm.removeListener(_onChanged);
     if (widget.viewModel == null) _vm.dispose();
     if (widget.agendaViewModel == null) _agenda.dispose();
     if (widget.financeViewModel == null) _finance.dispose();
+    if (widget.crmViewModel == null) _crm.dispose();
     _caseSearch.dispose();
     _clientSearch.dispose();
+    _contactSearch.dispose();
     super.dispose();
   }
 
@@ -121,6 +143,11 @@ class _OfficeWidgetState extends State<OfficeWidget> {
       await _finance.load();
     } catch (e) {
       _showMessage('Erro ao carregar o financeiro. ${friendlyError(e)}', color: Colors.red);
+    }
+    try {
+      await _crm.load();
+    } catch (e) {
+      _showMessage('Erro ao carregar conversas e contatos. ${friendlyError(e)}', color: Colors.red);
     }
   }
 
@@ -180,16 +207,55 @@ class _OfficeWidgetState extends State<OfficeWidget> {
     if (saved == true) _showMessage('Processo salvo com sucesso!', color: Colors.green);
   }
 
-  Future<void> _openClientForm([Client? client]) async {
+  Future<void> _openClientForm([Client? client]) => _openRegistration(client, CrmStage.client);
+
+  /// Cliente e atendimento são o mesmo cadastro; só muda a etapa inicial.
+  Future<void> _openRegistration(Client? client, CrmStage initialStage) async {
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ClientFormDialog(
         client: client,
+        initialStage: initialStage,
         onSave: (input) => _vm.saveClient(input, id: client?.id),
       ),
     );
-    if (saved == true) _showMessage('Cliente salvo com sucesso!', color: Colors.green);
+    if (saved == true) _showMessage('Cadastro salvo com sucesso!', color: Colors.green);
+  }
+
+  Future<void> _updateClient(Client client, ClientInput input, String message) async {
+    try {
+      await _vm.saveClient(input, id: client.id);
+      _showMessage(message, color: Colors.green);
+    } catch (e) {
+      _showMessage('Erro ao salvar. ${friendlyError(e)}', color: Colors.red);
+    }
+  }
+
+  Future<void> _openHistory(Client client) =>
+      showDialog<void>(context: context, builder: (_) => ClientHistoryDialog(client: client, vm: _crm));
+
+  Future<void> _openContactForm([Contact? contact]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ContactFormDialog(
+        contact: contact,
+        cases: _vm.cases,
+        onSave: (input) => _crm.saveContact(input, id: contact?.id),
+      ),
+    );
+    if (saved == true) _showMessage('Contato salvo com sucesso!', color: Colors.green);
+  }
+
+  Future<void> _deleteContact(Contact contact) async {
+    if (!await _confirm('Excluir contato', 'Excluir ${contact.name}? Essa ação não pode ser desfeita.')) return;
+    try {
+      await _crm.deleteContact(contact.id);
+      _showMessage('Contato excluído.', color: Colors.green);
+    } catch (e) {
+      _showMessage('Erro ao excluir contato. ${friendlyError(e)}', color: Colors.red);
+    }
   }
 
   Future<void> _openAgendaForm(AgendaItem? item, {DateTime? day, int? processId}) async {
@@ -290,7 +356,15 @@ class _OfficeWidgetState extends State<OfficeWidget> {
     }
     final entries = _finance.entries.where((entry) => entry.clientId == client.id).length;
     final keep = _keptEntriesNote(entries, 'o cliente');
-    if (!await _confirm('Excluir cliente', 'Excluir ${client.name}? Essa ação não pode ser desfeita.$keep')) return;
+    final talks = switch (_crm.interactionsOf(client.id).length) {
+      0 => '',
+      1 => '\n\nA conversa registrada com essa pessoa também será apagada.',
+      final count => '\n\nAs $count conversas registradas com essa pessoa também serão apagadas.',
+    };
+    if (!await _confirm(
+        'Excluir cadastro', 'Excluir ${client.name}? Essa ação não pode ser desfeita.$talks$keep')) {
+      return;
+    }
     try {
       await _vm.deleteClient(client.id);
       _showMessage('Cliente excluído.', color: Colors.green);
@@ -302,8 +376,11 @@ class _OfficeWidgetState extends State<OfficeWidget> {
   /// No celular o menu abre por cima da tela; aqui ele fecha ao escolher.
   Widget _sideMenu(BuildContext context, {required bool inDrawer}) => OfficeSideMenu(
         current: _section,
-        counts: {OfficeSection.cases: _vm.cases.length, OfficeSection.clients: _vm.clients.length},
-        overdueCount: countAgenda(_agenda.items, _agenda.today).overdue,
+        counts: {OfficeSection.cases: _vm.cases.length, OfficeSection.clients: _vm.registeredClients.length},
+        overdue: {
+          OfficeSection.agenda: countAgenda(_agenda.items, _agenda.today).overdue,
+          OfficeSection.crm: countOverdueContacts(_vm.clients, _crm.today),
+        },
         onSelected: (section) {
           if (inDrawer) Navigator.pop(context);
           setState(() => _section = section);
@@ -336,6 +413,26 @@ class _OfficeWidgetState extends State<OfficeWidget> {
             onDelete: _deleteFinanceEntry,
           ),
         OfficeSection.clients => _buildClientsTab(),
+        OfficeSection.crm => CrmTab(
+            vm: _crm,
+            clients: _vm.clients,
+            onEdit: _openClientForm,
+            onHistory: _openHistory,
+            onStage: (client, stage) =>
+                _updateClient(client, client.toInput(stage: stage), '${client.name}: ${stage.label}.'),
+            onNextContact: (client, date) => _updateClient(
+                client, client.toInput(nextContactOn: date), 'Próximo contato marcado para ${formatDate(date)}.'),
+            onDelete: _deleteClient,
+          ),
+        OfficeSection.contacts => ContactsTab(
+            vm: _crm,
+            clients: _vm.clients,
+            cases: _vm.cases,
+            searchField: _searchField(_contactSearch, 'Buscar por nome, telefone, e-mail ou empresa'),
+            onOpenClient: _openClientForm,
+            onOpenContact: _openContactForm,
+            onDelete: _deleteContact,
+          ),
       };
 
   /// Botão de cadastro da seção. O Painel só mostra números e não tem.
@@ -347,12 +444,14 @@ class _OfficeWidgetState extends State<OfficeWidget> {
       OfficeSection.agenda => ('Novo item', () => _openAgendaForm(null)),
       OfficeSection.finance => ('Novo lançamento', () => _openFinanceForm(null)),
       OfficeSection.clients => ('Novo cliente', _openClientForm),
+      OfficeSection.crm => ('Novo atendimento', () => _openRegistration(null, CrmStage.lead)),
+      OfficeSection.contacts => ('Novo contato', _openContactForm),
     };
     if (action == null) return null;
     final (label, onPressed) = action;
     return FloatingActionButton.extended(
       backgroundColor: theme.primary,
-      onPressed: _vm.isSaving || _finance.isSaving ? null : onPressed,
+      onPressed: _vm.isSaving || _finance.isSaving || _crm.isSaving ? null : onPressed,
       icon: const Icon(Icons.add_rounded, color: Colors.white),
       label: Text(label, style: const TextStyle(color: Colors.white)),
     );
@@ -621,7 +720,7 @@ class _OfficeWidgetState extends State<OfficeWidget> {
       children: [
         _searchField(_clientSearch, 'Buscar por nome, e-mail ou CPF/CNPJ'),
         const SizedBox(height: 16.0),
-        if (_vm.clients.isEmpty)
+        if (_vm.registeredClients.isEmpty)
           _empty('Nenhum cliente cadastrado', 'Clique em "Novo cliente" para cadastrar o primeiro.')
         else if (clients.isEmpty)
           _empty('Nenhum cliente encontrado', 'Mude a busca.')

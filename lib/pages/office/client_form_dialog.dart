@@ -1,4 +1,5 @@
 import '/core/errors/user_messages.dart';
+import '/features/office/domain/crm.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -8,9 +9,12 @@ import 'office_form_helpers.dart';
 
 /// Formulário de cadastro e edição de cliente. Fecha sozinho depois de salvar.
 class ClientFormDialog extends StatefulWidget {
-  const ClientFormDialog({super.key, this.client, required this.onSave});
+  const ClientFormDialog({super.key, this.client, this.initialStage = CrmStage.client, required this.onSave});
 
   final Client? client;
+
+  /// Etapa de um cadastro novo. No CRM começa em "Novo contato".
+  final CrmStage initialStage;
   final Future<void> Function(ClientInput input) onSave;
 
   @override
@@ -23,6 +27,8 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
   late final TextEditingController _email;
   late final TextEditingController _phone;
   late final TextEditingController _notes;
+  late final TextEditingController _nextContact;
+  late CrmStage _stage = widget.client?.stage ?? widget.initialStage;
   Map<String, String> _errors = const {};
   String? _saveError;
   bool _saving = false;
@@ -36,11 +42,13 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
     _email = TextEditingController(text: client?.email ?? '');
     _phone = TextEditingController(text: client?.phone ?? '');
     _notes = TextEditingController(text: client?.notes ?? '');
+    _nextContact =
+        TextEditingController(text: client?.nextContactOn == null ? '' : formatDate(client!.nextContactOn!));
   }
 
   @override
   void dispose() {
-    for (final controller in [_name, _document, _email, _phone, _notes]) {
+    for (final controller in [_name, _document, _email, _phone, _notes, _nextContact]) {
       controller.dispose();
     }
     super.dispose();
@@ -54,6 +62,8 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
       email: _email.text,
       phone: _phone.text,
       notes: _notes.text,
+      stage: _stage,
+      nextContactOn: _nextContact.text,
     );
     setState(() {
       _errors = result.errors;
@@ -78,7 +88,10 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
 
     return AlertDialog(
       backgroundColor: style.theme.secondaryBackground,
-      title: style.title(widget.client == null ? 'Novo cliente' : 'Editar cliente'),
+      title: style.title(switch (widget.client) {
+        null => widget.initialStage == CrmStage.client ? 'Novo cliente' : 'Novo atendimento',
+        _ => 'Editar cadastro',
+      }),
       content: SizedBox(
         width: 560.0,
         child: SingleChildScrollView(
@@ -110,6 +123,25 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
                 keyboardType: TextInputType.emailAddress,
                 style: style.fieldStyle,
                 decoration: style.decoration(label: 'E-mail', error: _errors['email']),
+              ),
+              ResponsivePair(
+                first: DropdownButtonFormField<CrmStage>(
+                  initialValue: _stage,
+                  isExpanded: true,
+                  dropdownColor: style.theme.secondaryBackground,
+                  style: style.fieldStyle,
+                  decoration: style.decoration(label: 'Etapa do atendimento'),
+                  items: [
+                    for (final stage in CrmStage.values) DropdownMenuItem(value: stage, child: Text(stage.label)),
+                  ],
+                  onChanged: (stage) => setState(() => _stage = stage ?? _stage),
+                ),
+                second: style.dateField(
+                  controller: _nextContact,
+                  label: 'Próximo contato',
+                  helper: 'Opcional. O CRM avisa quando passar.',
+                  error: _errors['nextContactOn'],
+                ),
               ),
               TextField(
                 controller: _notes,

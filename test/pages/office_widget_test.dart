@@ -36,7 +36,7 @@ void main() {
     final finance = FinanceViewModel(repository: FakeFinanceRepository(), currentUserId: () => 'user-1');
     addTearDown(finance.dispose);
 
-    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda, financeViewModel: finance)));
+    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: vm, agendaViewModel: agenda, financeViewModel: finance, crmViewModel: emptyCrm())));
     await tester.pump();
     // O Painel abre primeiro; estes testes são da aba Processos.
     await openOfficeTab(tester, 'Processos');
