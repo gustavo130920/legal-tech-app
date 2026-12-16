@@ -43,7 +43,7 @@ void main() {
     addTearDown(finance.dispose);
 
     await tester.pumpWidget(MaterialApp(
-      home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance, crmViewModel: emptyCrm()),
+      home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance, crmViewModel: emptyCrm(), publicationsViewModel: emptyPublications()),
     ));
     await tester.pump();
     await openOfficeTab(tester, 'Financeiro');

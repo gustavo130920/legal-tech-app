@@ -57,7 +57,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(brightness),
       home: OfficeWidget(
-          viewModel: officeVm, agendaViewModel: agendaVm, financeViewModel: financeVm, crmViewModel: crmVm),
+          viewModel: officeVm, agendaViewModel: agendaVm, financeViewModel: financeVm, crmViewModel: crmVm, publicationsViewModel: emptyPublications()),
     ));
     await tester.pumpAndSettle();
     await openOfficeTab(tester, section);

@@ -44,7 +44,7 @@ void main() {
     final finance = FinanceViewModel(repository: FakeFinanceRepository(), currentUserId: () => 'user-1');
     addTearDown(finance.dispose);
 
-    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance, crmViewModel: emptyCrm())));
+    await tester.pumpWidget(MaterialApp(home: OfficeWidget(viewModel: office, agendaViewModel: agenda, financeViewModel: finance, crmViewModel: emptyCrm(), publicationsViewModel: emptyPublications())));
     await tester.pump();
     await openOfficeTab(tester, 'Agenda');
     return agenda;
