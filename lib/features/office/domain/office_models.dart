@@ -1,3 +1,4 @@
+import 'crm.dart' show CrmStage;
 import 'loss_fees.dart' show lossFeeCents;
 
 /// Cliente do escritório.
@@ -9,6 +10,8 @@ class Client {
     this.email,
     this.phone,
     this.notes,
+    this.stage = CrmStage.client,
+    this.nextContactOn,
   });
 
   final int id;
@@ -19,6 +22,23 @@ class Client {
   final String? email;
   final String? phone;
   final String? notes;
+
+  /// Etapa do atendimento (CRM). Quem já fechou contrato é [CrmStage.client].
+  final CrmStage stage;
+
+  /// Dia combinado para falar de novo com a pessoa.
+  final DateTime? nextContactOn;
+
+  /// Mesmos dados, prontos para salvar, com outra etapa ou outra data.
+  ClientInput toInput({CrmStage? stage, DateTime? nextContactOn}) => ClientInput(
+        name: name,
+        document: document,
+        email: email,
+        phone: phone,
+        notes: notes,
+        stage: stage ?? this.stage,
+        nextContactOn: nextContactOn ?? this.nextContactOn,
+      );
 }
 
 /// Dados de um cliente antes de salvar (sem id).
@@ -29,6 +49,8 @@ class ClientInput {
     this.email,
     this.phone,
     this.notes,
+    this.stage = CrmStage.client,
+    this.nextContactOn,
   });
 
   final String name;
@@ -36,6 +58,8 @@ class ClientInput {
   final String? email;
   final String? phone;
   final String? notes;
+  final CrmStage stage;
+  final DateTime? nextContactOn;
 }
 
 /// Processo acompanhado pelo escritório.

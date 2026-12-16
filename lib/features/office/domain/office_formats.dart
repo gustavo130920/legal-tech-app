@@ -1,3 +1,4 @@
+import 'crm.dart' show CrmStage;
 import 'loss_fees.dart';
 import 'office_models.dart';
 
@@ -107,6 +108,9 @@ DateTime _addMonths(DateTime date, int months) {
   return DateTime(year, month, date.day > lastDay ? lastDay : date.day);
 }
 
+/// Confere só o formato do e-mail.
+bool isEmail(String text) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text);
+
 String? _clean(String value) {
   final trimmed = value.trim();
   return trimmed.isEmpty ? null : trimmed;
@@ -129,12 +133,14 @@ ClientFormResult parseClientForm({
   String email = '',
   String phone = '',
   String notes = '',
+  CrmStage stage = CrmStage.client,
+  String nextContactOn = '',
 }) {
   final errors = <String, String>{};
   if (_clean(name) == null) errors['name'] = 'Informe o nome do cliente.';
 
   final cleanEmail = _clean(email);
-  if (cleanEmail != null && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(cleanEmail)) {
+  if (cleanEmail != null && !isEmail(cleanEmail)) {
     errors['email'] = 'E-mail inválido.';
   }
 
@@ -146,6 +152,12 @@ ClientFormResult parseClientForm({
     }
   }
 
+  DateTime? nextContact;
+  if (_clean(nextContactOn) != null) {
+    nextContact = parseDate(nextContactOn);
+    if (nextContact == null) errors['nextContactOn'] = 'Use o formato dd/mm/aaaa.';
+  }
+
   if (errors.isNotEmpty) return ClientFormResult.invalid(errors);
   return ClientFormResult.ok(ClientInput(
     name: name.trim(),
@@ -153,6 +165,8 @@ ClientFormResult parseClientForm({
     email: cleanEmail,
     phone: _clean(phone),
     notes: _clean(notes),
+    stage: stage,
+    nextContactOn: nextContact,
   ));
 }
 

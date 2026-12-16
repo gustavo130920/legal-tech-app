@@ -8,7 +8,9 @@ enum OfficeSection {
   kanban('Kanban', Icons.view_kanban_rounded),
   agenda('Agenda', Icons.event_note_rounded),
   finance('Financeiro', Icons.account_balance_wallet_rounded),
-  clients('Clientes', Icons.people_alt_rounded);
+  clients('Clientes', Icons.people_alt_rounded),
+  crm('CRM', Icons.handshake_rounded),
+  contacts('Contatos', Icons.contacts_rounded);
 
   const OfficeSection(this.label, this.icon);
 
@@ -24,7 +26,7 @@ class OfficeSideMenu extends StatelessWidget {
     required this.current,
     required this.onSelected,
     this.counts = const {},
-    this.overdueCount = 0,
+    this.overdue = const {},
   });
 
   static const double width = 220.0;
@@ -35,8 +37,8 @@ class OfficeSideMenu extends StatelessWidget {
   /// Quantidade mostrada ao lado do nome. Ex: Processos 3.
   final Map<OfficeSection, int> counts;
 
-  /// Itens atrasados da agenda, em vermelho.
-  final int overdueCount;
+  /// Atrasados de cada seção, em vermelho.
+  final Map<OfficeSection, int> overdue;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +56,7 @@ class OfficeSideMenu extends StatelessWidget {
     final theme = FlutterFlowTheme.of(context);
     final selected = section == current;
     final count = counts[section];
-    final overdue = section == OfficeSection.agenda ? overdueCount : 0;
+    final late = overdue[section] ?? 0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4.0),
       child: Semantics(
@@ -84,13 +86,13 @@ class OfficeSideMenu extends StatelessWidget {
                   ),
                 ),
                 if (count != null) Text('$count', style: TextStyle(color: theme.secondaryText, fontSize: 13.0)),
-                if (overdue > 0)
+                if (late > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.0),
                     decoration: BoxDecoration(color: theme.error, borderRadius: BorderRadius.circular(10.0)),
                     child: Text(
-                      '$overdue',
-                      semanticsLabel: '$overdue atrasados',
+                      '$late',
+                      semanticsLabel: '$late atrasados',
                       style: const TextStyle(color: Colors.white, fontSize: 12.0),
                     ),
                   ),

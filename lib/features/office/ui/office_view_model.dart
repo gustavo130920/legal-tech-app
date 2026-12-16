@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '/core/text/search_text.dart';
 import '/features/office/data/office_repository.dart';
 import '/features/office/domain/client_search.dart';
+import '/features/office/domain/crm.dart';
 import '/features/office/domain/kanban.dart';
 import '/features/office/domain/office_models.dart';
 
@@ -83,7 +84,12 @@ class OfficeViewModel extends ChangeNotifier {
     }).toList();
   }
 
-  List<Client> get visibleClients => searchClients(_clients, _clientQuery);
+  /// Quem aparece em "Clientes": quem já fechou e quem tem processo. Os
+  /// demais ficam só no CRM.
+  List<Client> get registeredClients =>
+      _clients.where((client) => client.stage == CrmStage.client || caseCountOf(client.id) > 0).toList();
+
+  List<Client> get visibleClients => searchClients(registeredClients, _clientQuery);
 
   void setSavedAreas(Set<String> areas) {
     _savedAreas = areas;
