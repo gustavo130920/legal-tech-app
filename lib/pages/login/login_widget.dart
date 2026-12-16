@@ -1,3 +1,4 @@
+import '/components/theme_toggle_button.dart';
 import '/core/errors/user_messages.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -172,6 +173,7 @@ class _LoginWidgetState extends State<LoginWidget> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            const Align(alignment: Alignment.centerRight, child: ThemeToggleButton()),
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 32.0),
                               child: Column(

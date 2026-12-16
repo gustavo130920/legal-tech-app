@@ -1,3 +1,4 @@
+import '/core/theme/status_colors.dart';
 import '/features/office/domain/agenda.dart' show monthNames;
 import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
@@ -6,11 +7,6 @@ import '/features/office/ui/finance_view_model.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-const Color incomeColor = Color(0xFF16A34A);
-const Color expenseColor = Color(0xFFDC2626);
-
-Color _balanceColor(int cents, Color neutral) => cents > 0 ? incomeColor : (cents < 0 ? expenseColor : neutral);
 
 /// Aba Financeiro: o que os clientes pagaram e as despesas, por período,
 /// por processo e por cliente.
@@ -121,9 +117,9 @@ class FinanceTab extends StatelessWidget {
     final totals = vm.periodTotals(cases);
     final filtered = !vm.filter.isEmpty;
     final cards = [
-      _totalCard(context, 'Recebido', totals.incomeCents, incomeColor, Icons.arrow_downward_rounded),
-      _totalCard(context, 'Despesas', totals.expenseCents, expenseColor, Icons.arrow_upward_rounded),
-      _totalCard(context, 'Saldo', totals.balanceCents, _balanceColor(totals.balanceCents, theme.primaryText),
+      _totalCard(context, 'Recebido', totals.incomeCents, StatusColors.of(context).income, Icons.arrow_downward_rounded),
+      _totalCard(context, 'Despesas', totals.expenseCents, StatusColors.of(context).expense, Icons.arrow_upward_rounded),
+      _totalCard(context, 'Saldo', totals.balanceCents, StatusColors.of(context).balance(totals.balanceCents, theme.primaryText),
           Icons.account_balance_wallet_rounded),
     ];
     return Column(
@@ -161,16 +157,17 @@ class FinanceTab extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 20.0),
           const SizedBox(width: 8.0),
-          Expanded(child: Text(label, style: TextStyle(color: theme.secondaryText))),
-          Flexible(
-            flex: 3,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(
-                formatCents(cents),
-                style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16.0),
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(color: theme.secondaryText)),
+                // Valor alto encolhe em vez de quebrar a linha.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(formatCents(cents), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16.0)),
+                ),
+              ],
             ),
           ),
         ],
@@ -315,7 +312,7 @@ class FinanceTab extends StatelessWidget {
 
   Widget _entryCard(BuildContext context, FinanceEntry entry) {
     final theme = FlutterFlowTheme.of(context);
-    final color = entry.isIncome ? incomeColor : expenseColor;
+    final color = entry.isIncome ? StatusColors.of(context).income : StatusColors.of(context).expense;
     final legalCase = _case(entry.processId);
     final client = _client(entry.clientId ?? legalCase?.clientId);
     final details = <String>[
@@ -421,9 +418,9 @@ class FinanceTab extends StatelessWidget {
                 _summaryTitle(context, summary.legalCase.title),
                 const SizedBox(height: 4.0),
                 _figures(context, [
-                  ('Recebido', formatCents(summary.receivedCents), incomeColor),
-                  ('Gasto', formatCents(summary.spentCents), expenseColor),
-                  ('Saldo', formatCents(summary.balanceCents), _balanceColor(summary.balanceCents, theme.primaryText)),
+                  ('Recebido', formatCents(summary.receivedCents), StatusColors.of(context).income),
+                  ('Gasto', formatCents(summary.spentCents), StatusColors.of(context).expense),
+                  ('Saldo', formatCents(summary.balanceCents), StatusColors.of(context).balance(summary.balanceCents, theme.primaryText)),
                   if (summary.expectedFeeCents != null)
                     ('Honorário esperado', formatCents(summary.expectedFeeCents!), null),
                   if (summary.feeRemainingCents case final rest? when rest > 0)
@@ -457,10 +454,10 @@ class FinanceTab extends StatelessWidget {
                 _summaryTitle(context, summary.client.name),
                 const SizedBox(height: 4.0),
                 _figures(context, [
-                  ('Pagou', formatCents(summary.totals.incomeCents), incomeColor),
-                  ('Gasto', formatCents(summary.totals.expenseCents), expenseColor),
+                  ('Pagou', formatCents(summary.totals.incomeCents), StatusColors.of(context).income),
+                  ('Gasto', formatCents(summary.totals.expenseCents), StatusColors.of(context).expense),
                   ('Saldo', formatCents(summary.totals.balanceCents),
-                      _balanceColor(summary.totals.balanceCents, theme.primaryText)),
+                      StatusColors.of(context).balance(summary.totals.balanceCents, theme.primaryText)),
                   if (summary.expectedFeeCents != null)
                     ('Honorário esperado', formatCents(summary.expectedFeeCents!), null),
                 ]),

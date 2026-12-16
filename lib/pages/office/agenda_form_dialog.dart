@@ -1,3 +1,4 @@
+import '/core/theme/status_colors.dart';
 import '/core/errors/user_messages.dart';
 import '/features/office/domain/agenda.dart';
 import '/features/office/domain/office_formats.dart';
@@ -6,8 +7,6 @@ import '/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
 
 import 'office_form_helpers.dart';
-
-const Color agendaWarningColor = Color(0xFFF59E0B);
 
 /// Formulário de prazo, compromisso ou tarefa. Fecha sozinho depois de salvar.
 class AgendaFormDialog extends StatefulWidget {
@@ -178,9 +177,9 @@ class _AgendaFormDialogState extends State<AgendaFormDialog> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline_rounded, size: 18.0, color: agendaWarningColor),
+                    Icon(Icons.info_outline_rounded, size: 18.0, color: StatusColors.of(context).warning),
                     const SizedBox(width: 6.0),
-                    Expanded(child: Text(warning, style: const TextStyle(color: agendaWarningColor))),
+                    Expanded(child: Text(warning, style: TextStyle(color: StatusColors.of(context).warning))),
                   ],
                 ),
               if (warnings.isNotEmpty)

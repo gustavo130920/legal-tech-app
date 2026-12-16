@@ -177,4 +177,16 @@ void main() {
       expect(row['due_time'], isNull);
     });
   });
+
+  test('agendaOfCase separa os pendentes e os concluídos só daquele processo', () {
+    final agenda = agendaOfCase([
+      agendaItem(1, title: 'Depois', due: DateTime(2026, 12, 20), processId: 10),
+      agendaItem(2, title: 'Antes', due: DateTime(2026, 12, 1), processId: 10),
+      agendaItem(3, title: 'Outro processo', due: DateTime(2026, 12, 2), processId: 11),
+      agendaItem(4, title: 'Sem processo', due: DateTime(2026, 12, 2)),
+      agendaItem(5, title: 'Feito', due: DateTime(2026, 11, 1), processId: 10).withDone(true),
+    ], 10);
+    expect(agenda.pending.map((item) => item.title), ['Antes', 'Depois']);
+    expect(agenda.done.map((item) => item.title), ['Feito']);
+  });
 }

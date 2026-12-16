@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '/features/library/domain/legal_areas.dart';
 import '/platform/browser_session.dart';
 
 
@@ -45,12 +46,24 @@ final Map<String, dynamic> globalAreaDatabase = {
   }
 };
 
+/// Guarda as áreas do advogado e abre espaço para as peças das que ele criou.
+void rememberAreas(Set<String> areas) {
+  globalSavedAreas = {...areas};
+  for (final area in areas) {
+    globalAreaDatabase.putIfAbsent(
+      area,
+      () => {'title': areaLabel(area), 'pecas': <String>[], 'topics': <Map<String, dynamic>>[]},
+    );
+  }
+}
+
 /// Apaga da memória os dados do usuário para evitar vazamento entre contas.
 void clearSessionMemory() {
   clearDrafts();
   globalCurrentArea = '';
   globalSelectedPeca = null;
   globalSavedAreas = {};
+  globalAreaDatabase.removeWhere((area, _) => !isBuiltInArea(area));
   globalAreaDatabase.forEach((key, value) {
     value['pecas'] = <String>[];
     value['topics'] = <Map<String, dynamic>>[];

@@ -1,3 +1,4 @@
+import '/core/theme/status_colors.dart';
 import '/features/office/domain/dashboard.dart';
 import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
@@ -8,13 +9,6 @@ import '/features/office/ui/office_view_model.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-import 'finance_tab.dart' show incomeColor, expenseColor;
-
-const Color _overdueColor = Color(0xFFDC2626);
-const Color _todayColor = Color(0xFFD97706);
-const Color _soonColor = Color(0xFF2563EB);
-const Color _warningColor = Color(0xFFB45309);
 
 /// Quantos meses o gráfico do financeiro mostra.
 const int dashboardMonths = 6;
@@ -173,13 +167,17 @@ class DashboardTab extends StatelessWidget {
       child: Row(
         children: [
           if (icon != null) ...[Icon(icon, color: color, size: 20.0), const SizedBox(width: 8.0)],
-          Expanded(child: Text(label, style: TextStyle(color: theme.secondaryText))),
-          Flexible(
-            flex: 3,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18.0)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(color: theme.secondaryText)),
+                // Valor alto encolhe em vez de quebrar a linha.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18.0)),
+                ),
+              ],
             ),
           ),
         ],
@@ -196,11 +194,11 @@ class DashboardTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _responsive([
-          _stat(context, 'Atrasados', '${counts.overdue}', tone(counts.overdue, _overdueColor),
+          _stat(context, 'Atrasados', '${counts.overdue}', tone(counts.overdue, StatusColors.of(context).overdue),
               icon: Icons.warning_amber_rounded, onTap: onOpenAgenda),
-          _stat(context, 'Hoje', '${counts.today}', tone(counts.today, _todayColor),
+          _stat(context, 'Hoje', '${counts.today}', tone(counts.today, StatusColors.of(context).today),
               icon: Icons.today_rounded, onTap: onOpenAgenda),
-          _stat(context, 'Próximos 7 dias', '${counts.soon}', tone(counts.soon, _soonColor),
+          _stat(context, 'Próximos 7 dias', '${counts.soon}', tone(counts.soon, StatusColors.of(context).soon),
               icon: Icons.date_range_rounded, onTap: onOpenAgenda),
         ]),
         _note(context, 'Prazos, compromissos e tarefas não concluídos. Toque para abrir a Agenda.'),
@@ -239,7 +237,7 @@ class DashboardTab extends StatelessWidget {
     final theme = FlutterFlowTheme.of(context);
     final item = estimate.legalCase;
     final headlineColor =
-        !estimate.hasHistory ? theme.secondaryText : (estimate.isPastAverage ? _overdueColor : theme.primaryText);
+        !estimate.hasHistory ? theme.secondaryText : (estimate.isPastAverage ? StatusColors.of(context).overdue : theme.primaryText);
     final basis = estimate.basis;
     return _box(
       context,
@@ -273,7 +271,7 @@ class DashboardTab extends StatelessWidget {
             Text(
               basis,
               style: TextStyle(
-                color: estimate.average!.isFewSamples ? _warningColor : theme.secondaryText,
+                color: estimate.average!.isFewSamples ? StatusColors.of(context).warning : theme.secondaryText,
                 fontSize: 12.0,
               ),
             ),
@@ -353,7 +351,7 @@ class DashboardTab extends StatelessWidget {
           ),
           _responsive([
             value('Esperado', row.expectedCents, theme.primaryText),
-            value('Já recebido', row.receivedCents, incomeColor),
+            value('Já recebido', row.receivedCents, StatusColors.of(context).income),
             value('Falta receber', row.remainingCents, theme.primaryText),
           ], breakpoint: 600.0),
         ],
@@ -366,15 +364,15 @@ class DashboardTab extends StatelessWidget {
   Widget _finance(BuildContext context, FinanceOverview money) {
     final theme = FlutterFlowTheme.of(context);
     final balance = money.totals.balanceCents;
-    final balanceColor = balance > 0 ? incomeColor : (balance < 0 ? expenseColor : theme.primaryText);
+    final balanceColor = StatusColors.of(context).balance(balance, theme.primaryText);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _note(context, 'Últimos $dashboardMonths meses (${money.rangeLabel}).'),
         _responsive([
-          _stat(context, 'Recebido', formatCents(money.totals.incomeCents), incomeColor,
+          _stat(context, 'Recebido', formatCents(money.totals.incomeCents), StatusColors.of(context).income,
               icon: Icons.arrow_downward_rounded),
-          _stat(context, 'Despesas', formatCents(money.totals.expenseCents), expenseColor,
+          _stat(context, 'Despesas', formatCents(money.totals.expenseCents), StatusColors.of(context).expense,
               icon: Icons.arrow_upward_rounded),
           _stat(context, 'Saldo', formatCents(balance), balanceColor, icon: Icons.account_balance_wallet_rounded),
         ]),
@@ -383,8 +381,8 @@ class DashboardTab extends StatelessWidget {
         if (money.topIncome.isNotEmpty || money.topExpenses.isNotEmpty) ...[
           const SizedBox(height: 4.0),
           _responsive([
-            _categories(context, 'Mais recebido', money.topIncome, incomeColor),
-            _categories(context, 'Mais gasto', money.topExpenses, expenseColor),
+            _categories(context, 'Mais recebido', money.topIncome, StatusColors.of(context).income),
+            _categories(context, 'Mais gasto', money.topExpenses, StatusColors.of(context).expense),
           ]),
         ],
       ],
@@ -469,9 +467,9 @@ class _MonthBars extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            bar(month.totals.incomeCents, incomeColor),
+                            bar(month.totals.incomeCents, StatusColors.of(context).income),
                             const SizedBox(width: 3.0),
-                            bar(month.totals.expenseCents, expenseColor),
+                            bar(month.totals.expenseCents, StatusColors.of(context).expense),
                           ],
                         ),
                       ),
@@ -491,8 +489,8 @@ class _MonthBars extends StatelessWidget {
           spacing: 16.0,
           runSpacing: 4.0,
           children: [
-            _legend(theme, 'Recebido', incomeColor),
-            _legend(theme, 'Despesas', expenseColor),
+            _legend(theme, 'Recebido', StatusColors.of(context).income),
+            _legend(theme, 'Despesas', StatusColors.of(context).expense),
           ],
         ),
       ],
