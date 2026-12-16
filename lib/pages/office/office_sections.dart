@@ -7,6 +7,7 @@ enum OfficeSection {
   cases('Processos', Icons.gavel_rounded),
   kanban('Kanban', Icons.view_kanban_rounded),
   agenda('Agenda', Icons.event_note_rounded),
+  publications('Publicações', Icons.newspaper_rounded),
   finance('Financeiro', Icons.account_balance_wallet_rounded),
   clients('Clientes', Icons.people_alt_rounded),
   crm('CRM', Icons.handshake_rounded),

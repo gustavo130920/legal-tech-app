@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legal_flow/features/office/ui/crm_view_model.dart';
+import 'package:legal_flow/features/office/ui/publications_view_model.dart';
 import 'package:legal_flow/pages/office/office_sections.dart';
 
 import '../features/office/crm_test.dart' show FakeCrmRepository;
+import '../features/office/publications_view_model_test.dart' show FakeOabStore, FakePublicationsRepository;
 
 /// CRM sem dados, para as telas que não dependem dele.
 CrmViewModel emptyCrm() {
   final vm = CrmViewModel(repository: FakeCrmRepository(), currentUserId: () => 'user-1');
+  addTearDown(vm.dispose);
+  return vm;
+}
+
+/// Publicações sem internet, para as telas que não dependem delas.
+PublicationsViewModel emptyPublications() {
+  final vm = PublicationsViewModel(
+      repository: FakePublicationsRepository(), store: FakeOabStore(), currentUserId: () => 'user-1');
   addTearDown(vm.dispose);
   return vm;
 }

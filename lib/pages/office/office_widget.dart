@@ -9,6 +9,7 @@ import '/features/office/data/agenda_repository.dart';
 import '/features/office/data/crm_repository.dart';
 import '/features/office/data/finance_repository.dart';
 import '/features/office/data/office_repository.dart';
+import '/features/office/data/publications_repository.dart';
 import '/features/office/domain/agenda.dart';
 import '/features/office/domain/contacts.dart';
 import '/features/office/domain/crm.dart';
@@ -16,15 +17,18 @@ import '/features/office/domain/dashboard.dart';
 import '/features/office/domain/finance.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
+import '/features/office/domain/publications.dart';
 import '/features/office/ui/agenda_view_model.dart';
 import '/features/office/ui/crm_view_model.dart';
 import '/features/office/ui/finance_view_model.dart';
 import '/features/office/ui/office_view_model.dart';
+import '/features/office/ui/publications_view_model.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main_menu/main_menu_widget.dart';
 import 'agenda_form_dialog.dart';
@@ -41,14 +45,22 @@ import 'finance_form_dialog.dart';
 import 'finance_tab.dart';
 import 'kanban_board.dart';
 import 'office_sections.dart';
+import 'publications_tab.dart';
 
-/// Gestão do escritório: painel, processos, Kanban, agenda, financeiro,
-/// clientes, CRM e contatos.
+/// Gestão do escritório: painel, processos, Kanban, agenda, publicações,
+/// financeiro, clientes, CRM e contatos.
 ///
 /// O Painel é a primeira opção do menu lateral: ao abrir a tela o advogado já vê os atrasados
 /// da agenda, os processos que passaram da média e o dinheiro dos últimos meses.
 class OfficeWidget extends StatefulWidget {
-  const OfficeWidget({super.key, this.viewModel, this.agendaViewModel, this.financeViewModel, this.crmViewModel});
+  const OfficeWidget({
+    super.key,
+    this.viewModel,
+    this.agendaViewModel,
+    this.financeViewModel,
+    this.crmViewModel,
+    this.publicationsViewModel,
+  });
 
   static String routeName = 'Office';
   static String routePath = '/office';
@@ -58,6 +70,7 @@ class OfficeWidget extends StatefulWidget {
   final AgendaViewModel? agendaViewModel;
   final FinanceViewModel? financeViewModel;
   final CrmViewModel? crmViewModel;
+  final PublicationsViewModel? publicationsViewModel;
 
   @override
   State<OfficeWidget> createState() => _OfficeWidgetState();
@@ -68,6 +81,7 @@ class _OfficeWidgetState extends State<OfficeWidget> {
   late final AgendaViewModel _agenda;
   late final FinanceViewModel _finance;
   late final CrmViewModel _crm;
+  late final PublicationsViewModel _publications;
   OfficeSection _section = OfficeSection.dashboard;
   final _caseSearch = TextEditingController();
   final _clientSearch = TextEditingController();
@@ -97,10 +111,17 @@ class _OfficeWidgetState extends State<OfficeWidget> {
           repository: SupabaseCrmRepository(Supabase.instance.client),
           currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
         );
+    _publications = widget.publicationsViewModel ??
+        PublicationsViewModel(
+          repository: CnjPublicationsRepository(),
+          store: BrowserOabStore(),
+          currentUserId: () => Supabase.instance.client.auth.currentUser?.id,
+        );
     _vm.addListener(_onChanged);
     _agenda.addListener(_onChanged);
     _finance.addListener(_onChanged);
     _crm.addListener(_onChanged);
+    _publications.addListener(_onChanged);
     _caseSearch.addListener(() => _vm.setCaseQuery(_caseSearch.text));
     _clientSearch.addListener(() => _vm.setClientQuery(_clientSearch.text));
     _contactSearch.addListener(() => _crm.setQuery(_contactSearch.text));
@@ -113,10 +134,12 @@ class _OfficeWidgetState extends State<OfficeWidget> {
     _agenda.removeListener(_onChanged);
     _finance.removeListener(_onChanged);
     _crm.removeListener(_onChanged);
+    _publications.removeListener(_onChanged);
     if (widget.viewModel == null) _vm.dispose();
     if (widget.agendaViewModel == null) _agenda.dispose();
     if (widget.financeViewModel == null) _finance.dispose();
     if (widget.crmViewModel == null) _crm.dispose();
+    if (widget.publicationsViewModel == null) _publications.dispose();
     _caseSearch.dispose();
     _clientSearch.dispose();
     _contactSearch.dispose();
@@ -274,6 +297,33 @@ class _OfficeWidgetState extends State<OfficeWidget> {
     if (saved == true) _showMessage('Agenda salva com sucesso!', color: Colors.green);
   }
 
+  /// Prazo a partir de uma publicação. A data fica em branco de propósito:
+  /// quem conta o prazo é o advogado. O filtro da agenda não vale aqui, para o
+  /// prazo não cair em outro processo.
+  Future<void> _openDeadlineFor(Publication publication, LegalCase? legalCase) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AgendaFormDialog(
+        cases: _vm.cases,
+        initialProcessId: legalCase?.id,
+        initialTitle: deadlineTitleFor(publication),
+        initialNotes: deadlineNotesFor(publication),
+        onSave: _agenda.save,
+      ),
+    );
+    if (saved == true) _showMessage('Prazo salvo na agenda!', color: Colors.green);
+  }
+
+  Future<void> _openLink(Uri link) async {
+    try {
+      if (await launchUrl(link, webOnlyWindowName: '_blank')) return;
+    } catch (e) {
+      debugPrint('Falha ao abrir o link: $e');
+    }
+    _showMessage('Não foi possível abrir o link.', color: Colors.red);
+  }
+
   Future<void> _deleteAgendaItem(AgendaItem item) async {
     final name = item.kind.label.toLowerCase();
     if (!await _confirm('Excluir $name', 'Excluir "${item.title}"? Essa ação não pode ser desfeita.')) return;
@@ -405,6 +455,13 @@ class _OfficeWidgetState extends State<OfficeWidget> {
             onDelete: _deleteAgendaItem,
             onToggle: _toggleAgendaItem,
           ),
+        OfficeSection.publications => PublicationsTab(
+            vm: _publications,
+            cases: _vm.cases,
+            onOpenCase: _openCaseForm,
+            onCreateDeadline: _openDeadlineFor,
+            onOpenLink: _openLink,
+          ),
         OfficeSection.finance => FinanceTab(
             vm: _finance,
             cases: _vm.cases,
@@ -435,10 +492,10 @@ class _OfficeWidgetState extends State<OfficeWidget> {
           ),
       };
 
-  /// Botão de cadastro da seção. O Painel só mostra números e não tem.
+  /// Botão de cadastro da seção. O Painel e as Publicações não têm.
   Widget? _addButton(FlutterFlowTheme theme) {
     final (String, VoidCallback)? action = switch (_section) {
-      OfficeSection.dashboard => null,
+      OfficeSection.dashboard || OfficeSection.publications => null,
       OfficeSection.cases => ('Novo processo', _openCaseForm),
       OfficeSection.kanban => ('Nova coluna', () => showNewColumnDialog(context, _vm)),
       OfficeSection.agenda => ('Novo item', () => _openAgendaForm(null)),

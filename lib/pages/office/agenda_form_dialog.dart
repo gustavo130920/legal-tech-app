@@ -18,6 +18,8 @@ class AgendaFormDialog extends StatefulWidget {
     this.initialKind = AgendaKind.deadline,
     this.initialDate,
     this.initialProcessId,
+    this.initialTitle = '',
+    this.initialNotes = '',
   });
 
   final AgendaItem? item;
@@ -25,6 +27,8 @@ class AgendaFormDialog extends StatefulWidget {
   final AgendaKind initialKind;
   final DateTime? initialDate;
   final int? initialProcessId;
+  final String initialTitle;
+  final String initialNotes;
   final Future<void> Function(AgendaItemInput input) onSave;
 
   @override
@@ -48,10 +52,10 @@ class _AgendaFormDialogState extends State<AgendaFormDialog> {
     final item = widget.item;
     _kind = item?.kind ?? widget.initialKind;
     final date = item?.dueOn ?? widget.initialDate;
-    _title = TextEditingController(text: item?.title ?? '');
+    _title = TextEditingController(text: item?.title ?? widget.initialTitle);
     _date = TextEditingController(text: date == null ? '' : formatDate(date))..addListener(() => setState(() {}));
     _time = TextEditingController(text: item?.time ?? '');
-    _notes = TextEditingController(text: item?.notes ?? '');
+    _notes = TextEditingController(text: item?.notes ?? widget.initialNotes);
     final processId = item?.processId ?? widget.initialProcessId;
     _processId = widget.cases.any((item) => item.id == processId) ? processId : null;
   }
