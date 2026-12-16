@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
 import '/features/office/data/finance_repository.dart';
+import '/features/office/domain/cash_flow.dart';
 import '/features/office/domain/finance.dart';
+import '/features/office/domain/loss_fees.dart';
 import '/features/office/domain/office_models.dart';
 
 /// O que a aba Financeiro mostra embaixo do resumo do período.
-enum FinanceView { entries, byCase, byClient }
+enum FinanceView { entries, cashFlow, byCase, byClient, lossFees }
 
 /// Regras da aba Financeiro (recebimentos e despesas), sem depender de widgets.
 /// Processos e clientes vêm do [OfficeViewModel] e são passados a cada cálculo.
@@ -73,11 +75,35 @@ class FinanceViewModel extends ChangeNotifier {
         .toList();
   }
 
+  /// Fluxo de caixa do período, com os filtros de processo e de cliente. O
+  /// filtro de tipo não entra: sem as saídas (ou entradas) o saldo mentiria.
+  CashFlow cashFlow(List<LegalCase> cases) {
+    final casesById = {for (final item in cases) item.id: item};
+    final filter = FinanceFilter(processId: _filter.processId, clientId: _filter.clientId);
+    return buildCashFlow(_entries.where((entry) => filter.matches(entry, casesById)), _period);
+  }
+
+  /// Honorários sucumbenciais, desde o primeiro lançamento.
+  LossFeeSummary lossFees(List<LegalCase> cases) {
+    final casesById = {for (final item in cases) item.id: item};
+    final filter = FinanceFilter(processId: _filter.processId, clientId: _filter.clientId);
+    return summarizeLossFees(
+      _entries.where((entry) => filter.matches(entry, casesById)),
+      cases.where((item) =>
+          (filter.processId == null || item.id == filter.processId) &&
+          (filter.clientId == null || item.clientId == filter.clientId)),
+    );
+  }
+
   /// Totais dos últimos meses (para o dashboard).
   List<MonthTotals> lastMonths({int count = 12}) => monthlyTotals(_entries, lastMonth: today, count: count);
 
+  /// O filtro de tipo só existe nas telas que mostram entradas ou saídas em separado.
+  bool get hasKindFilter => _view != FinanceView.cashFlow && _view != FinanceView.lossFees;
+
   void setView(FinanceView view) {
     _view = view;
+    if (!hasKindFilter) _filter = FinanceFilter(processId: _filter.processId, clientId: _filter.clientId);
     _notify();
   }
 

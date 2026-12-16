@@ -1,5 +1,6 @@
 import '/core/errors/user_messages.dart';
 import '/core/legal/cnj_number.dart';
+import '/features/office/domain/loss_fees.dart';
 import '/features/office/domain/office_formats.dart';
 import '/features/office/domain/office_models.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -38,6 +39,8 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
   late final TextEditingController _finishedOn;
   late final TextEditingController _value;
   late final TextEditingController _percent;
+  late final TextEditingController _lossBase;
+  late final TextEditingController _lossPercent;
   late final TextEditingController _notes;
   String? _area;
   int? _clientId;
@@ -47,7 +50,7 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
   bool _saving = false;
 
   List<TextEditingController> get _controllers =>
-      [_title, _cnj, _opposing, _court, _startedOn, _finishedOn, _value, _percent, _notes];
+      [_title, _cnj, _opposing, _court, _startedOn, _finishedOn, _value, _percent, _lossBase, _lossPercent, _notes];
 
   @override
   void initState() {
@@ -63,12 +66,16 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
     _percent = TextEditingController(
       text: item?.successFeePercent == null ? '' : formatPercent(item!.successFeePercent!).replaceAll('%', ''),
     );
+    _lossBase = TextEditingController(text: item?.lossFeeBaseCents == null ? '' : centsToInput(item!.lossFeeBaseCents!));
+    _lossPercent = TextEditingController(
+      text: item?.lossFeePercent == null ? '' : formatPercent(item!.lossFeePercent!).replaceAll('%', ''),
+    );
     _notes = TextEditingController(text: item?.notes ?? '');
 
     _area = item?.area ?? widget.initialArea ?? (widget.areas.length == 1 ? widget.areas.first : null);
     _clientId = widget.clients.any((client) => client.id == item?.clientId) ? item?.clientId : null;
 
-    for (final controller in [_cnj, _value, _percent]) {
+    for (final controller in [_cnj, _value, _percent, _lossBase, _lossPercent]) {
       controller.addListener(() => setState(() {}));
     }
   }
@@ -108,6 +115,11 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
     return formatCents((value * percent / 100).round());
   }
 
+  String? get _expectedLossFee {
+    final fee = parseLossFee(base: _lossBase.text, percent: _lossPercent.text).value;
+    return fee == null ? null : formatCents(lossFeeCents(fee.baseCents, fee.percent));
+  }
+
   Future<void> _submit() async {
     if (_saving) return;
     final result = parseCaseForm(
@@ -121,6 +133,8 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
       finishedOn: _finishedOn.text,
       caseValue: _value.text,
       successFeePercent: _percent.text,
+      lossFeeBase: _lossBase.text,
+      lossFeePercent: _lossPercent.text,
       notes: _notes.text,
     );
     final errors = {
@@ -148,6 +162,7 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
   Widget build(BuildContext context) {
     final style = OfficeFormStyle(context);
     final expectedFee = _expectedFee;
+    final expectedLossFee = _expectedLossFee;
 
     return AlertDialog(
       backgroundColor: style.theme.secondaryBackground,
@@ -249,6 +264,40 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
               if (expectedFee != null)
                 Text(
                   'Honorário esperado se ganhar: $expectedFee',
+                  style: TextStyle(color: style.theme.primary, fontWeight: FontWeight.w600),
+                ),
+              style.section('Honorários sucumbenciais'),
+              Text(
+                'Pagos pela parte perdedora. Preencha só quando houver.',
+                style: TextStyle(color: style.theme.secondaryText, fontSize: 12.0),
+              ),
+              ResponsivePair(
+                first: TextField(
+                  controller: _lossBase,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: style.fieldStyle,
+                  decoration: style.decoration(
+                    label: 'Valor usado na conta (R\$)',
+                    hint: 'Ex: 15.000,00',
+                    helper: 'Condenação, proveito econômico ou valor da causa.',
+                    error: _errors['lossFeeBase'],
+                  ),
+                ),
+                second: TextField(
+                  controller: _lossPercent,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: style.fieldStyle,
+                  decoration: style.decoration(
+                    label: '% de sucumbência',
+                    hint: 'Ex: 10',
+                    helper: 'De 5% a 15%.',
+                    error: _errors['lossFeePercent'],
+                  ),
+                ),
+              ),
+              if (expectedLossFee != null)
+                Text(
+                  'Honorário sucumbencial esperado: $expectedLossFee',
                   style: TextStyle(color: style.theme.primary, fontWeight: FontWeight.w600),
                 ),
               TextField(

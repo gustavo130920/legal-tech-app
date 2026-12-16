@@ -48,7 +48,7 @@ class SupabaseOfficeRepository implements OfficeRepository {
     final cases = await _client
         .from('processes')
         .select('id, client_id, area_name, title, cnj_number, opposing_party, court, '
-            'case_value, success_fee_percent, started_on, finished_on, notes, '
+            'case_value, success_fee_percent, loss_fee_base, loss_fee_percent, started_on, finished_on, notes, '
             'kanban_column_id, kanban_position')
         .eq('user_id', userId)
         .order('started_on', ascending: false);
@@ -154,6 +154,8 @@ Map<String, dynamic> clientToRow(ClientInput input) => {
 LegalCase caseFromRow(dynamic row) {
   final value = row['case_value'] as num?;
   final percent = row['success_fee_percent'] as num?;
+  final lossFeeBase = row['loss_fee_base'] as num?;
+  final lossFeePercent = row['loss_fee_percent'] as num?;
   final finished = row['finished_on'] as String?;
   return LegalCase(
     id: row['id'] as int,
@@ -165,6 +167,8 @@ LegalCase caseFromRow(dynamic row) {
     court: row['court'] as String?,
     caseValueCents: value == null ? null : (value * 100).round(),
     successFeePercent: percent?.toDouble(),
+    lossFeeBaseCents: lossFeeBase == null ? null : (lossFeeBase * 100).round(),
+    lossFeePercent: lossFeePercent?.toDouble(),
     startedOn: DateTime.parse(row['started_on'] as String),
     finishedOn: finished == null ? null : DateTime.parse(finished),
     notes: row['notes'] as String?,
@@ -185,6 +189,8 @@ Map<String, dynamic> caseToRow(LegalCaseInput input) => {
       'court': input.court,
       'case_value': input.caseValueCents == null ? null : input.caseValueCents! / 100,
       'success_fee_percent': input.successFeePercent,
+      'loss_fee_base': input.lossFeeBaseCents == null ? null : input.lossFeeBaseCents! / 100,
+      'loss_fee_percent': input.lossFeePercent,
       'started_on': _isoDate(input.startedOn),
       'finished_on': input.finishedOn == null ? null : _isoDate(input.finishedOn!),
       'notes': input.notes,

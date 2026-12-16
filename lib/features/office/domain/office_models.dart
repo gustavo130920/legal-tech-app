@@ -1,3 +1,5 @@
+import 'loss_fees.dart' show lossFeeCents;
+
 /// Cliente do escritório.
 class Client {
   const Client({
@@ -49,6 +51,8 @@ class LegalCase {
     this.court,
     this.caseValueCents,
     this.successFeePercent,
+    this.lossFeeBaseCents,
+    this.lossFeePercent,
     this.finishedOn,
     this.notes,
     this.kanbanColumnId,
@@ -70,6 +74,11 @@ class LegalCase {
 
   /// Porcentagem de êxito combinada no contrato de honorários.
   final double? successFeePercent;
+
+  /// Honorários sucumbenciais: valor usado na conta e porcentagem.
+  /// Os dois vêm preenchidos, ou nenhum.
+  final int? lossFeeBaseCents;
+  final double? lossFeePercent;
   final DateTime startedOn;
 
   /// Nulo enquanto o processo está em andamento.
@@ -96,6 +105,8 @@ class LegalCase {
         court: court,
         caseValueCents: caseValueCents,
         successFeePercent: successFeePercent,
+        lossFeeBaseCents: lossFeeBaseCents,
+        lossFeePercent: lossFeePercent,
         finishedOn: finishedOn,
         notes: notes,
         kanbanColumnId: columnId,
@@ -114,6 +125,14 @@ class LegalCase {
     if (value == null || percent == null) return null;
     return (value * percent / 100).round();
   }
+
+  /// Honorário sucumbencial esperado, pago pela parte perdedora.
+  int? get expectedLossFeeCents {
+    final base = lossFeeBaseCents;
+    final percent = lossFeePercent;
+    if (base == null || percent == null) return null;
+    return lossFeeCents(base, percent);
+  }
 }
 
 /// Dados de um processo antes de salvar (sem id).
@@ -128,6 +147,8 @@ class LegalCaseInput {
     this.court,
     this.caseValueCents,
     this.successFeePercent,
+    this.lossFeeBaseCents,
+    this.lossFeePercent,
     this.finishedOn,
     this.notes,
   });
@@ -140,6 +161,8 @@ class LegalCaseInput {
   final String? court;
   final int? caseValueCents;
   final double? successFeePercent;
+  final int? lossFeeBaseCents;
+  final double? lossFeePercent;
   final DateTime startedOn;
   final DateTime? finishedOn;
   final String? notes;

@@ -1,3 +1,4 @@
+import 'loss_fees.dart';
 import 'office_models.dart';
 
 /// Lê um valor em reais como o advogado digita ("1.234,56", "R$ 1500",
@@ -169,6 +170,8 @@ CaseFormResult parseCaseForm({
   String court = '',
   String caseValue = '',
   String successFeePercent = '',
+  String lossFeeBase = '',
+  String lossFeePercent = '',
   String notes = '',
 }) {
   final errors = <String, String>{};
@@ -200,6 +203,9 @@ CaseFormResult parseCaseForm({
     if (percent == null) errors['successFeePercent'] = 'Use um número de 0 a 100.';
   }
 
+  final lossFee = parseLossFee(base: lossFeeBase, percent: lossFeePercent);
+  errors.addAll(lossFee.errors);
+
   if (errors.isNotEmpty) return CaseFormResult.invalid(errors);
   return CaseFormResult.ok(LegalCaseInput(
     clientId: clientId,
@@ -210,6 +216,8 @@ CaseFormResult parseCaseForm({
     court: _clean(court),
     caseValueCents: value,
     successFeePercent: percent,
+    lossFeeBaseCents: lossFee.value?.baseCents,
+    lossFeePercent: lossFee.value?.percent,
     startedOn: start!,
     finishedOn: finish,
     notes: _clean(notes),
