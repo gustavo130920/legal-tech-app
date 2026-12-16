@@ -92,6 +92,23 @@ void main() {
       expect(saved, isNull);
     });
 
+    testWidgets('sucumbência fora de 5% a 15% impede salvar', (tester) async {
+      await openForm(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Valor usado na conta (R\$)'), '20.000,00');
+      await tester.enterText(find.widgetWithText(TextField, '% de sucumbência'), '20');
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use uma porcentagem de 5% a 15%.'), findsOneWidget);
+      expect(saved, isNull);
+
+      await tester.enterText(find.widgetWithText(TextField, '% de sucumbência'), '15');
+      await tester.pumpAndSettle();
+      expect(find.text('Honorário sucumbencial esperado: R\$ 3.000,00'), findsOneWidget);
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect((saved?.lossFeeBaseCents, saved?.lossFeePercent), (2000000, 15.0));
+    });
+
     testWidgets('dá para tirar o cliente do processo', (tester) async {
       await openForm(tester, clientId: 1);
       await tester.tap(find.byTooltip('Tirar o cliente'));

@@ -8,8 +8,10 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Aba Financeiro: o que os clientes pagaram e as despesas, por período,
-/// por processo e por cliente.
+import 'finance_cash_flow.dart';
+
+/// Aba Financeiro: recebimentos e despesas por período, por processo e por
+/// cliente, com o fluxo de caixa e os honorários sucumbenciais.
 class FinanceTab extends StatelessWidget {
   const FinanceTab({
     super.key,
@@ -49,8 +51,10 @@ class FinanceTab extends StatelessWidget {
             const SizedBox(height: 12.0),
             ...switch (vm.view) {
               FinanceView.entries => _entries(context),
+              FinanceView.cashFlow => [FinanceCashFlow(flow: vm.cashFlow(cases), period: vm.period, today: vm.today)],
               FinanceView.byCase => _byCase(context),
               FinanceView.byClient => _byClient(context),
+              FinanceView.lossFees => _lossFees(context),
             },
           ],
         ),
@@ -119,7 +123,7 @@ class FinanceTab extends StatelessWidget {
     final cards = [
       _totalCard(context, 'Recebido', totals.incomeCents, StatusColors.of(context).income, Icons.arrow_downward_rounded),
       _totalCard(context, 'Despesas', totals.expenseCents, StatusColors.of(context).expense, Icons.arrow_upward_rounded),
-      _totalCard(context, 'Saldo', totals.balanceCents, StatusColors.of(context).balance(totals.balanceCents, theme.primaryText),
+      _totalCard(context, vm.view == FinanceView.cashFlow ? 'Saldo do período' : 'Saldo', totals.balanceCents, StatusColors.of(context).balance(totals.balanceCents, theme.primaryText),
           Icons.account_balance_wallet_rounded),
     ];
     return Column(
@@ -225,9 +229,11 @@ class FinanceTab extends StatelessWidget {
       runSpacing: 8.0,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _choice(context, 'Tudo', filter.kind == null, () => vm.setKindFilter(null)),
-        _choice(context, 'Recebimentos', filter.kind == FinanceKind.income, () => vm.setKindFilter(FinanceKind.income)),
-        _choice(context, 'Despesas', filter.kind == FinanceKind.expense, () => vm.setKindFilter(FinanceKind.expense)),
+        if (vm.hasKindFilter) ...[
+          _choice(context, 'Tudo', filter.kind == null, () => vm.setKindFilter(null)),
+          _choice(context, 'Recebimentos', filter.kind == FinanceKind.income, () => vm.setKindFilter(FinanceKind.income)),
+          _choice(context, 'Despesas', filter.kind == FinanceKind.expense, () => vm.setKindFilter(FinanceKind.expense)),
+        ],
         if (processes.isNotEmpty)
           _dropdown<int>(
             context,
@@ -254,8 +260,10 @@ class FinanceTab extends StatelessWidget {
         runSpacing: 8.0,
         children: [
           _choice(context, 'Lançamentos', vm.view == FinanceView.entries, () => vm.setView(FinanceView.entries)),
+          _choice(context, 'Fluxo de caixa', vm.view == FinanceView.cashFlow, () => vm.setView(FinanceView.cashFlow)),
           _choice(context, 'Por processo', vm.view == FinanceView.byCase, () => vm.setView(FinanceView.byCase)),
           _choice(context, 'Por cliente', vm.view == FinanceView.byClient, () => vm.setView(FinanceView.byClient)),
+          _choice(context, 'Sucumbenciais', vm.view == FinanceView.lossFees, () => vm.setView(FinanceView.lossFees)),
         ],
       );
 
@@ -433,6 +441,53 @@ class FinanceTab extends StatelessWidget {
     ];
   }
 
+  List<Widget> _lossFees(BuildContext context) {
+    final colors = StatusColors.of(context);
+    final summary = vm.lossFees(cases);
+    if (summary.isEmpty) {
+      return [
+        _empty(context, 'Nenhum honorário sucumbencial',
+            'Abra o processo e informe o valor usado na conta e a porcentagem, de 5% a 15%.'),
+      ];
+    }
+    List<(String, String, Color?)> figures(int? expected, int received, int remaining) => [
+          if (expected != null) ('Esperado', formatCents(expected), null),
+          ('Recebido', formatCents(received), colors.income),
+          if (remaining > 0) ('Falta receber', formatCents(remaining), null),
+        ];
+    Widget card(String title, String? detail, List<(String, String, Color?)> values) => _card(
+          context,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _summaryTitle(context, title),
+                if (detail != null)
+                  Text(detail,
+                      style: TextStyle(color: FlutterFlowTheme.of(context).secondaryText, fontSize: 13.0)),
+                const SizedBox(height: 4.0),
+                _figures(context, values),
+              ],
+            ),
+          ),
+        );
+    return [
+      _allTimeNote(context),
+      card('Total', null, figures(summary.expectedCents, summary.receivedCents, summary.remainingCents)),
+      for (final item in summary.items)
+        card(
+          item.legalCase.title,
+          item.expectedCents == null
+              ? 'Sem valor e porcentagem no processo'
+              : '${formatPercent(item.legalCase.lossFeePercent!)} de ${formatCents(item.legalCase.lossFeeBaseCents!)}',
+          figures(item.expectedCents, item.receivedCents, item.remainingCents),
+        ),
+      if (summary.unlinkedCents > 0)
+        card('Sem processo vinculado', null, figures(null, summary.unlinkedCents, 0)),
+    ];
+  }
+
   List<Widget> _byClient(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
     final list = vm.clientSummaries(cases, clients);
@@ -454,7 +509,7 @@ class FinanceTab extends StatelessWidget {
                 _summaryTitle(context, summary.client.name),
                 const SizedBox(height: 4.0),
                 _figures(context, [
-                  ('Pagou', formatCents(summary.totals.incomeCents), StatusColors.of(context).income),
+                  ('Recebido', formatCents(summary.totals.incomeCents), StatusColors.of(context).income),
                   ('Gasto', formatCents(summary.totals.expenseCents), StatusColors.of(context).expense),
                   ('Saldo', formatCents(summary.totals.balanceCents),
                       StatusColors.of(context).balance(summary.totals.balanceCents, theme.primaryText)),

@@ -540,6 +540,8 @@ class _OfficeWidgetState extends State<OfficeWidget> {
       'Início: ${formatDate(item.startedOn)}',
       if (item.caseValueCents != null) 'Valor da causa: ${formatCents(item.caseValueCents!)}',
       if (fee != null) 'Êxito (${formatPercent(item.successFeePercent!)}): ${formatCents(fee)}',
+      if (item.expectedLossFeeCents case final lossFee?)
+        'Sucumbência (${formatPercent(item.lossFeePercent!)}): ${formatCents(lossFee)}',
     ];
 
     return Card(

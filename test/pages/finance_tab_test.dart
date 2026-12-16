@@ -128,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Maria Souza'), findsOneWidget);
     expect(find.text('João Lima'), findsOneWidget);
-    expect(find.textContaining('Pagou: R\$ 700,00', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Recebido: R\$ 700,00', findRichText: true), findsOneWidget);
   });
 
   testWidgets('o formulário valida, preenche o cliente pelo processo e salva', (tester) async {
@@ -202,6 +202,41 @@ void main() {
 
     await openOfficeTab(tester, 'Clientes');
     expect(find.text('Novo cliente'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in const [Size(1200, 1600), Size(375, 812)]) {
+    testWidgets('fluxo de caixa mostra saldos e ignora o filtro de tipo (${size.width.toInt()} px)', (tester) async {
+      final finance = await openFinance(tester, entries, size: size);
+      finance.setKindFilter(FinanceKind.income);
+      await tester.pump();
+      // No meio da tela, longe do botão flutuante.
+      await Scrollable.ensureVisible(tester.element(find.text('Fluxo de caixa')), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fluxo de caixa'));
+      await tester.pumpAndSettle();
+
+      expect(finance.filter.kind, isNull);
+      expect(find.text('Recebimentos'), findsNothing);
+      final list = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('Saldo final'), 200.0, scrollable: list);
+      expect(find.text('Saldo anterior'), findsOneWidget);
+      expect(find.text('R\$ 700,00'), findsOneWidget);
+      expect(find.text('02/12/2026'), findsOneWidget);
+      expect(find.text('R\$ 3.200,00'), findsNWidgets(2)); // saldo do último dia e saldo final
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('sucumbenciais mostra esperado, recebido e o que falta', (tester) async {
+    final finance = await openFinance(tester, [
+      financeEntry(1, category: FinanceCategory.lossFees, cents: 40000),
+    ]);
+    await tester.tap(find.text('Sucumbenciais'));
+    await tester.pumpAndSettle();
+    expect(finance.view, FinanceView.lossFees);
+    expect(find.text('Sem processo vinculado'), findsOneWidget);
+    expect(find.textContaining('Recebido: R\$ 400,00', findRichText: true), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

@@ -22,6 +22,8 @@ enum FinanceKind {
 /// Categoria simples do lançamento. Cada uma pertence a um tipo.
 enum FinanceCategory {
   fees('fees', 'Honorários', FinanceKind.income),
+  /// Pagos pela parte perdedora, não pelo cliente.
+  lossFees('loss_fees', 'Honorários sucumbenciais', FinanceKind.income),
   reimbursement('reimbursement', 'Reembolso de despesas', FinanceKind.income),
   otherIncome('other_income', 'Outro recebimento', FinanceKind.income),
   courtCosts('court_costs', 'Custas', FinanceKind.expense),
@@ -216,7 +218,7 @@ class CaseFinance {
   final LegalCase legalCase;
   final FinanceTotals totals;
 
-  /// Só o que entrou como honorário (sem reembolsos).
+  /// Só o que entrou como honorário do contrato (sem reembolsos nem sucumbência).
   final int feesReceivedCents;
 
   int get receivedCents => totals.incomeCents;
@@ -262,7 +264,7 @@ List<CaseFinance> summarizeByCase(Iterable<FinanceEntry> entries, List<LegalCase
   return result;
 }
 
-/// Resumo de um cliente: o que pagou e o que se gastou com ele.
+/// Resumo de um cliente: o que entrou nos processos dele e o que se gastou.
 class ClientFinance {
   const ClientFinance({required this.client, required this.totals, required this.expectedFeeCents});
 

@@ -41,7 +41,7 @@ void main() {
   group('tipos e categorias', () {
     test('cada categoria pertence a um tipo', () {
       expect(FinanceCategory.of(FinanceKind.income),
-          [FinanceCategory.fees, FinanceCategory.reimbursement, FinanceCategory.otherIncome]);
+          [FinanceCategory.fees, FinanceCategory.lossFees, FinanceCategory.reimbursement, FinanceCategory.otherIncome]);
       expect(FinanceCategory.of(FinanceKind.expense), hasLength(5));
       expect(FinanceCategory.fromCode('court_costs'), FinanceCategory.courtCosts);
       expect(FinanceCategory.defaultOf(FinanceKind.expense), FinanceCategory.courtCosts);
